@@ -3,8 +3,8 @@
    progetto: i dati sono protetti dal login e dalle regole del database, non da questa chiave.
    Per passare al vostro server privato basta cambiare questi due valori. */
 window.RILEVAZIONI_CONFIG = {
-  supabaseUrl: "https://INSERISCI-PROGETTO.supabase.co",
-  supabaseAnonKey: "INSERISCI-ANON-KEY",
+  supabaseUrl: "https://xddovmlhdnodutjqzksy.supabase.co",
+  supabaseAnonKey: "sb_publishable_ajkcT0DhFPhk4m-06N6t-Q_IPj_ODdp",
   /* indirizzo pubblico della web app, usato nel link "password dimenticata" */
   webAppUrl: ""
 };
