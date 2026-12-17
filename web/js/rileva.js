@@ -34,10 +34,16 @@ function viewHome() {
   return [
     el("div", { class: "home" },
       el("a", { class: "hbtn primary", href: "#rileva" }, icona("foto"), el("span", { class: "hb-t" }, "Rilevazione"), el("span", { class: "hb-s" }, subRil)),
-      el("a", { class: "hbtn", href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc))),
-    el("nav", { class: "altre small", "aria-label": "Altre sezioni" }, el("span", { class: "muted" }, "Altre sezioni:"),
-      el("a", { href: "#analisi" }, "Analisi"), el("a", { href: "#negozi" }, "Punti vendita"), el("a", { href: "#impostazioni" }, "Prodotti e account")),
+      el("a", { class: "hbtn", href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc)))
   ];
+}
+
+/* sottomenu della pagina Archivio */
+function navArchivio(v) {
+  const voci = [["archivio", "Rilevazioni"], ["analisi", "Analisi"], ["negozi", "Punti vendita"], ["impostazioni", "Prodotti"]];
+  const nd = archive.length ? dueList().length : 0;
+  return el("nav", { class: "arcnav", "aria-label": "Sezioni dell'archivio" }, ...voci.map(([k, t]) => el("a", { href: "#" + k, "aria-current": k === v ? "page" : null }, t,
+    k === "negozi" && nd ? el("b", { class: "badge", "aria-label": nd + " da rilevare" }, nd) : null)));
 }
 
 /* ---------- riconoscimento automatico del punto vendita ---------- */

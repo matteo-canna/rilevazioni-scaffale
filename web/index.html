@@ -333,6 +333,9 @@ button.rep[aria-pressed="true"] .small{color:var(--accent)}
 .cf-v.chg.promo,.cf-v.chg.nuovo{background:var(--accent-soft);color:var(--accent)}
 .cf-r.t-su{box-shadow:inset 4px 0 0 var(--bad)}.cf-r.t-giu{box-shadow:inset 4px 0 0 var(--ok)}.cf-r.t-promo,.cf-r.t-nuovo{box-shadow:inset 4px 0 0 var(--accent)}.cf-r.t-altro{box-shadow:inset 4px 0 0 var(--warn)}
 .cf-r.t-uguale{color:var(--muted)}
+.arcnav{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:-4px;scrollbar-width:none}
+.arcnav a{flex:none;text-decoration:none;color:var(--muted);font-weight:600;padding:10px 14px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.arcnav a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
 @media (max-width:760px){
   .bar{gap:8px}
   .brand{font-size:1rem}
@@ -347,6 +350,10 @@ button.rep[aria-pressed="true"] .small{color:var(--accent)}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   .lb-nome{font-size:1.3rem}
   button.rep .t{font-size:1.1rem}
+  .back{white-space:nowrap}
+  body:not([data-view="home"]) .brand{display:none}
+  .arcnav{gap:0}
+  .arcnav a{flex:1 1 0;justify-content:center;text-align:center;padding:8px 4px;font-size:.84rem;line-height:1.15}
   .cf-h{display:none}
   .cf-r{grid-template-columns:1fr 1fr;gap:6px 10px}
   .cf-p{grid-column:1/-1}
@@ -695,6 +702,8 @@ function render() {
   document.body.dataset.view = v;
   const parts = { home: viewHome, rileva: viewRileva, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
   const nd = archive.length ? dueList().length : 0, bd = $("#due-badge"); if (bd) { bd.hidden = !nd; bd.textContent = nd; bd.setAttribute("aria-label", nd + " da rilevare"); }
+  const arcV = ["archivio", "analisi", "negozi", "impostazioni"];
+  if (arcV.includes(v) && !(v === "archivio" && openId)) m.append(navArchivio(v));
   m.append(...parts.filter(Boolean));
   const det = !!m.querySelector(".det");
   document.body.classList.toggle("wide", det);
@@ -1421,7 +1430,7 @@ function viewImpostazioni() {
   const search = el("input", { id: "prodq", type: "search", placeholder: "Cerca un nome o un'eccezione…", "aria-label": "Cerca in anagrafica", value: prodQ,
     oninput: e => { prodQ = e.target.value; clearTimeout(viewImpostazioni.t); viewImpostazioni.t = setTimeout(() => { render(); const i = $("#prodq"); i.focus(); i.setSelectionRange(prodQ.length, prodQ.length); }, 250); } });
   const nEcc = voci.reduce((s, v) => s + (v.alias || []).length, 0);
-  const out = [el("div", { style: "display:grid;gap:4px" }, el("h1", null, "Impostazioni"), el("span", { class: "small muted" }, "Anagrafica prodotti condivisa: vale per tutte le rilevazioni, su PC e telefono."))];
+  const out = [el("div", { style: "display:grid;gap:4px" }, el("h1", null, "Prodotti e account"), el("span", { class: "small muted" }, "Anagrafica prodotti condivisa: vale per tutte le rilevazioni, su PC e telefono."))];
   if (unmapped.length) out.push(el("section", { class: "panel" }, el("h2", null, `Nomi da sistemare (${unmapped.length})`),
     el("p", { class: "small muted", style: "margin:0" }, "Compaiono nelle rilevazioni ma non sono in anagrafica. Aggiungili come nuovi oppure collegali a un nome standard: diventano un'eccezione."),
     el("div", { class: "list" }, ...unmapped.slice(0, 50).map(n => el("div", { class: "item static" }, el("span", { class: "t" }, n),
