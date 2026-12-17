@@ -1,0 +1,19 @@
+# Il piano gratuito di Supabase mette in pausa il progetto dopo 7 giorni senza uso.
+# Questo controllo fa una piccola richiesta ogni 3 giorni per tenerlo attivo.
+name: Tieni attivo Supabase
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Richiesta al database
+        run: |
+          URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' web/config.js)
+          KEY=$(grep -oP 'supabaseAnonKey:\s*"\K[^"]+' web/config.js)
+          case "$URL" in *INSERISCI*) echo "config.js non ancora compilato"; exit 0;; esac
+          curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
