@@ -9,20 +9,21 @@ const infoVersione = { version: null, data: null };
   try { Object.assign(infoVersione, await fetch("version.json", { cache: "no-store" }).then(r => r.json())); } catch {}
   try { if (window.__TAURI__) infoVersione.version = await __TAURI__.app.getVersion(); } catch {}
   const v = document.getElementById("ver"); if (!v || !infoVersione.version) return;
-  let t = "v" + infoVersione.version;
+  let t = "Versione " + infoVersione.version;
   if (infoVersione.data) {
     const d = new Date(infoVersione.data);
-    if (!isNaN(d)) t += " · " + d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    if (!isNaN(d)) t += ", pubblicata il " + d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" }) + " alle " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
   }
-  v.textContent = t; v.title = "Versione dell'app in uso e data di pubblicazione";
+  v.textContent = "v" + infoVersione.version; v.title = t;
 })();
 
 /* ---------- Home ---------- */
 const ICONA = {
   foto: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  galleria: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
   archivio: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/></svg>',
 };
-function icona(k) { const s = el("span", { class: "hb-ic" }); s.innerHTML = ICONA[k]; return s; }
+function icona(k, cls) { const s = el("span", { class: cls || "hb-ic", "aria-hidden": "true" }); s.innerHTML = ICONA[k]; if (cls) s.firstChild.style.cssText = "width:100%;height:100%;display:block"; return s; }
 
 function viewHome() {
   const inCorso = draft.righe.length || photos.length;
@@ -32,6 +33,7 @@ function viewHome() {
   const n = archive.length;
   const subArc = archiveState === "loading" ? "Carico l'archivio…" : n ? `${n} ${n === 1 ? "rilevazione salvata" : "rilevazioni salvate"}` : "Nessuna rilevazione salvata";
   return [
+    el("h1", { class: "vh" }, "Rilevazioni Scaffale"),
     el("div", { class: "home" },
       el("a", { class: "hbtn primary", href: "#rileva" }, icona("foto"), el("span", { class: "hb-t" }, "Rilevazione"), el("span", { class: "hb-s" }, subRil)),
       el("a", { class: "hbtn", href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc)))
@@ -187,7 +189,7 @@ function boxStorico(visite) {
   if (!visite.length) { box.append(el("p", { class: "small", style: "margin:0" }, "Nessuna rilevazione precedente: è la prima visita in questo punto vendita.")); return box; }
   const ult = visite[0], gg = daysBetween(ult.data, todayISO());
   const d = diffVisit(ult);
-  box.append(
+  box.append(...[
     el("div", { class: "st-kpi" },
       el("div", null, el("b", null, visite.length), el("span", { class: "small muted" }, visite.length === 1 ? " visita" : " visite")),
       el("div", null, el("b", null, gg === 0 ? "oggi" : gg + " gg"), el("span", { class: "small muted" }, gg === 0 ? "" : " dall'ultima")),
@@ -197,13 +199,21 @@ function boxStorico(visite) {
     el("ul", { class: "st-list" }, ...visite.slice(0, 5).map(v => { const s = summary(v), rp = contaRep(v.righe); return el("li", null,
       el("button", { class: "linkbtn", onclick: () => { openId = v.id; location.hash = "archivio"; } }, itDate(v.data)),
       el("span", { class: "small muted" }, ` · ${s.righe} referenze${rp.LS !== v.righe?.length ? ` (${repTesto(rp)})` : ""}${s.promo ? ` · ${s.promo} promo` : ""}`)); }),
-      visite.length > 5 ? el("li", { class: "small muted" }, `…e altre ${visite.length - 5}`) : null));
+      visite.length > 5 ? el("li", { class: "small muted" }, `…e altre ${visite.length - 5}`) : null)].filter(Boolean));
   return box;
 }
 
 /* ---------- recap ultima rilevazione ---------- */
-function boxUltima(ult) {
+function boxUltima(ult, compatto) {
   if (!ult) return null;
+  if (compatto) {
+    const s = summary(ult);
+    return el("details", { class: "panel ult-c" },
+      el("summary", null, el("span", { class: "t" }, `Ultima rilevazione qui · ${itDate(ult.data)}`),
+        el("span", { class: "small muted" }, [`${s.righe} referenze`, s.promo ? `${s.promo} promo` : null, s.scaduti ? `${s.scaduti} scaduti` : null].filter(Boolean).join(" · "))),
+      ...[...boxUltima(ult, false).childNodes].slice(1),
+      el("div", null, el("button", { class: "ghost", onclick: () => { openId = ult.id; location.hash = "archivio"; } }, "Apri nell'archivio")));
+  }
   const s = summary(ult), rp = contaRep(ult.righe);
   const righe = [...(ult.righe || [])].sort((a, b) => (a.reparto || "").localeCompare(b.reparto || "") || canon(a.prodotto).localeCompare(canon(b.prodotto), "it"));
   const k = (n, l, c) => el("div", { class: "kpi" + (c ? " " + c : "") }, el("b", null, n), el("span", { class: "small muted" }, l));
@@ -296,8 +306,8 @@ function viewRileva() {
   const foto = el("section", { class: "panel", "aria-label": "Reparto e foto" },
     el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, ...REPARTI.map(([v, t, s]) => repBtn(v, t, s))),
     el("div", { class: "row fotobtn" },
-      el("button", { class: "primary big", disabled: !!busy, onclick: () => navigator.mediaDevices?.getUserMedia && !camKO ? apriFotocamera(() => camIn.click()) : camIn.click() }, "📷 Scatta foto"),
-      el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, "🖼 Scegli foto")),
+      el("button", { class: "primary big", disabled: !!busy, onclick: () => navigator.mediaDevices?.getUserMedia && !camKO ? apriFotocamera(() => camIn.click()) : camIn.click() }, icona("foto", "btn-ic"), "Scatta foto"),
+      el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, icona("galleria", "btn-ic"), "Scegli foto")),
     fileIn, camIn,
     el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione.`),
     photos.length ? el("div", { class: "small", text: pending ? `${photos.length} foto · ${pending} da analizzare` : `${photos.length} foto analizzate` }) : null,
@@ -325,12 +335,52 @@ function viewRileva() {
         : el("button", { class: "ghost", style: "margin-left:auto", onclick: () => { confirmReset = true; render(); } }, "Ricomincia")) : null),
     el("div", { class: "top2" }, boxLuogo(), boxStorico(visite)),
     foto,
-    boxUltima(ult),
-    boxConfronto(ult),
-    refs,
+    ...(draft.righe.length
+      ? [refs, boxConfronto(ult), boxUltima(ult, true)]   // dopo l'analisi: prima le referenze da controllare
+      : [boxUltima(ult), boxConfronto(ult)]),
     action ? el("div", { class: "actionbar" }, ...action) : null,
   ];
 }
+
+/* ---------- foto della rilevazione in corso salvate sul dispositivo ----------
+   Le foto non ancora analizzate restano nella memoria del browser (IndexedDB): se iPhone chiude
+   Safari in background o la pagina si ricarica, alla riapertura sono ancora li'. */
+const fotoDB = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((ok, ko) => {
+    if (!window.indexedDB) return ko(new Error("noidb"));
+    const r = indexedDB.open("ril-foto", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("foto", { keyPath: "id" });
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, ko) => { const t = db.transaction("foto", mode); const out = fn(t.objectStore("foto")); t.oncomplete = () => ok(out?.result); t.onerror = () => ko(t.error); }); };
+  return {
+    put: v => tx("readwrite", s => s.put(v)),
+    del: id => tx("readwrite", s => s.delete(id)),
+    all: () => tx("readonly", s => s.getAll()),
+  };
+})();
+const fotoSalvate = new Map(); // id -> done
+function fotoSalva() {
+  const ora = new Set();
+  photos.forEach((p, i) => {
+    if (!p.id) p.id = uid();
+    ora.add(p.id);
+    if (fotoSalvate.get(p.id) !== p.done) { fotoSalvate.set(p.id, p.done); fotoDB.put({ id: p.id, ord: i, file: p.file, done: !!p.done, reparto: p.reparto }).catch(() => {}); }
+  });
+  for (const id of [...fotoSalvate.keys()]) if (!ora.has(id)) { fotoSalvate.delete(id); fotoDB.del(id).catch(() => {}); }
+}
+const fotoPronte = (async () => {
+  try {
+    const salvate = (await fotoDB.all()).sort((a, b) => a.ord - b.ord);
+    if (!salvate.length) return;
+    if (!draft.righe.length && !salvate.some(f => !f.done)) { for (const f of salvate) fotoDB.del(f.id).catch(() => {}); return; }
+    for (const f of salvate) { fotoSalvate.set(f.id, f.done); photos.push({ id: f.id, file: f.file, url: URL.createObjectURL(f.file), done: f.done, reparto: f.reparto }); }
+    render();
+    const n = salvate.filter(f => !f.done).length;
+    if (n) toast(n === 1 ? "Ho ritrovato 1 foto non ancora analizzata" : `Ho ritrovato ${n} foto non ancora analizzate`);
+  } catch {}
+})();
 
 /* ---------- fotocamera nell'app: più scatti di fila ---------- */
 let camKO = false;
@@ -358,6 +408,7 @@ function apriFotocamera(ripiego) {
     const f = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
     const url = URL.createObjectURL(f);
     photos.push({ file: f, url, done: false, reparto: repValido(draft.reparto), nuova: true });
+    fotoSalva();
     conta.textContent = scatti === 1 ? "1 foto" : scatti + " foto";
     ult.replaceChildren(el("img", { src: url, alt: "Ultima foto" }));
   } });
@@ -369,9 +420,16 @@ function apriFotocamera(ripiego) {
     if (scatti) apriScelta();
   };
   const vis = () => { if (document.hidden) chiudi(); };
+  const scarta = () => { scatti = 0; photos = photos.filter(p => { if (p.nuova) { URL.revokeObjectURL(p.url); return false; } return true; }); chiudi(); };
+  const conferma = () => {
+    const d = el("div", { class: "cam-conf", role: "alertdialog", "aria-label": "Scartare le foto?" },
+      el("p", null, scatti === 1 ? "Scartare la foto appena scattata?" : `Scartare le ${scatti} foto appena scattate?`),
+      el("div", { class: "row" }, el("button", { class: "cam-tool", onclick: () => d.remove() }, "Continua a scattare"), el("button", { class: "cam-del", onclick: scarta }, scatti === 1 ? "Scarta la foto" : `Scarta ${scatti} foto`)));
+    return d;
+  };
   const box = el("div", { class: "cam", role: "dialog", "aria-modal": "true", "aria-label": "Fotocamera" },
     video, flash,
-    el("div", { class: "cam-top" }, el("button", { class: "cam-tool", onclick: () => { scatti = 0; photos = photos.filter(p => { if (p.nuova) { URL.revokeObjectURL(p.url); return false; } return true; }); chiudi(); } }, "Annulla"), repSlot, torcia),
+    el("div", { class: "cam-top" }, el("button", { class: "cam-tool", onclick: () => scatti ? box.append(conferma()) : chiudi() }, "Annulla"), repSlot, torcia),
     el("div", { class: "cam-bot" }, el("div", { class: "cam-l" }, ult, conta), scatta, el("button", { class: "cam-fine", onclick: chiudi }, "Fine")));
   document.body.append(box); document.body.classList.add("cam-open");
   document.addEventListener("visibilitychange", vis);
@@ -477,6 +535,13 @@ function viewAccount() {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     let docs; try { docs = JSON.parse(await f.text()); } catch { return toast("File non valido: serve un backup .json di questa app"); }
     if (!Array.isArray(docs) || !docs.length) return toast("Il file non contiene documenti");
+    const ril = docs.filter(d => d?.collection === "rilevazioni"), date = ril.map(d => d.data?.data).filter(Boolean).sort();
+    const presenti = new Set(archive.map(a => a.id)), uguali = ril.filter(d => presenti.has(String(d.id))).length;
+    const testo = `Il backup contiene ${ril.length} rilevazioni${date.length ? ` (dal ${itDate(date[0])} al ${itDate(date[date.length - 1])})` : ""} e ${docs.length - ril.length === 1 ? "1 altro documento" : (docs.length - ril.length) + " altri documenti"} (anagrafica prodotti, punti vendita, codici EAN).`
+      + (uguali ? `\n\n${uguali} rilevazioni sono già nell'archivio: verranno sostituite dalla versione del backup, anche se quella attuale è più recente.` : "")
+      + (docs.some(d => d?.collection === "config") ? `\n\nAnagrafica prodotti e punti vendita verranno sostituiti da quelli del backup.` : "")
+      + `\n\nImportare il backup?`;
+    if (!confirm(testo)) return;
     try { const n = await Backend.importAll(docs); toast(`Importati ${n} documenti`); } catch { toast("Importazione non riuscita: controlla la connessione e riprova"); }
   } });
   const dati = el("section", { class: "panel", "aria-labelledby": "dt-h" },

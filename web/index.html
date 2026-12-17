@@ -226,7 +226,7 @@ details.tview>summary{cursor:pointer;color:var(--accent);font-size:.9rem;min-hei
 body.wide main,body.wide .bar{max-width:none}
 body.wide main{padding-top:12px;gap:12px}
 .dtop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
-.dtop h2{font-size:1.05rem}
+.dtop h2,.dtop h1{font-size:1.05rem}
 .dtop .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .dtop button{min-height:38px;padding:6px 12px}
 .kc{display:flex;flex-wrap:wrap;gap:6px}
@@ -280,7 +280,7 @@ body.fs .det .hide-fs{display:none}
   body.fs nav.tabs{display:none}
   .actionbar{justify-self:stretch}
   body.fs .dtop .kc{display:none}
-  body.fs .dtop h2{font-size:.95rem}
+  body.fs .dtop h2,body.fs .dtop h1{font-size:.95rem}
   .dense input.w-prod{min-width:150px}
   body.fs .actionbar{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
 }
@@ -405,6 +405,44 @@ body.cam-open{overflow:hidden}
 .sc-bot{display:flex;gap:10px;padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 .sc-bot .big{flex:1}
 @media (max-width:760px){.sc-g{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
+
+/* ---- revisione UX 1.6 ---- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.item{justify-content:flex-start}
+.mese{display:grid;gap:8px}
+.mese-h{font-size:.95rem;text-transform:capitalize;margin-top:4px}
+details.store{display:block;padding:0}
+details.store>summary{list-style:none;cursor:pointer;display:flex;gap:6px 12px;align-items:center;padding:10px 12px;min-height:60px}
+details.store>summary::-webkit-details-marker{display:none}
+details.store>summary .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+details.store[open]>summary .chev{transform:rotate(90deg)}
+details.store[open]{border-color:var(--accent)}
+details.store .st-f{padding:0 12px 12px}
+details.ult-c>summary,details.dop>summary{list-style:none;cursor:pointer;display:grid;gap:2px;min-height:44px}
+details.ult-c>summary::-webkit-details-marker,details.dop>summary::-webkit-details-marker{display:none}
+details.ult-c>summary .t{font-family:var(--f-display);font-weight:600;font-size:1.05rem}
+details.ult-c>summary::after,details.dop>summary::after{content:"Mostra ▾";color:var(--accent);font-size:.85rem;font-weight:500}
+details.ult-c[open]>summary::after,details.dop[open]>summary::after{content:"Nascondi ▴"}
+.cam-conf{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:rgba(0,0,0,.85);border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:18px;display:grid;gap:14px;width:min(340px,calc(100% - 32px));text-align:center}
+.cam-conf p{margin:0;font-weight:600;font-size:1.05rem}
+.cam-conf .row{justify-content:center}
+.cam .cam-del{background:#b42318;border-color:#b42318}
+.btn-ic{width:20px;height:20px;flex:none}
+.linkbtn{min-height:44px;display:inline-flex;align-items:center}
+@media (min-width:761px){
+  .actionbar{justify-self:stretch;border-radius:12px}
+}
+@media (max-width:760px){
+  .ver{display:none}
+  .gear{margin-left:auto}
+  .pbtn{min-height:36px;padding:4px 12px;font-size:.8rem}
+  .seg button,.dtop button{min-height:44px}
+  .back{min-height:44px}
+  .gear{width:44px;height:44px}
+  button.icon{min-height:44px;min-width:44px}
+  .thumbs button.x{width:36px;height:36px;min-height:36px}
+  details.tview>summary{min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -626,6 +664,12 @@ function paintStatus(box) {
 }
 
 /* ---------- archivio (db) ---------- */
+/* aggiornamenti dall'archivio mentre si scrive in un campo: la pagina si ridisegna solo quando si esce dal campo,
+   così non si perde il cursore né la tastiera */
+const inCampo = () => { const a = document.activeElement; return !!(a && a.matches?.("input,select,textarea") && a.closest("#main")); };
+let renderInAttesa = false;
+function renderSafe() { if (inCampo()) { renderInAttesa = true; return; } render(); }
+document.addEventListener("focusout", () => setTimeout(() => { if (renderInAttesa && !inCampo() && !document.querySelector("#main button:active")) { renderInAttesa = false; render(); } }, 400));
 let unsub = null;
 async function subscribeArchive() {
   await ready;
@@ -634,7 +678,7 @@ async function subscribeArchive() {
   unsub = caps.db.collection("rilevazioni").onSnapshot(snap => {
     archive = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.creata || "").localeCompare(a.creata || ""));
     if (!snap.metadata.fromCache) { clearTimeout(timer); archiveState = "ok"; } else if (archiveState === "loading") archiveState = "cache";
-    render();
+    renderSafe();
   }, () => { clearTimeout(timer); archiveState = "err"; render(); });
 }
 async function saveRil() {
@@ -658,7 +702,7 @@ async function saveRil() {
   } catch (e) { toast(e?.code === "invalid_argument" ? "Non hai i permessi per salvare in questo archivio" : "Salvataggio non riuscito, riprova"); }
 }
 async function deleteRil(id) {
-  try { await caps.db.collection("rilevazioni").doc(id).delete(); openId = null; toast("Rilevazione eliminata"); render(); }
+  try { await caps.db.collection("rilevazioni").doc(id).delete(); openId = null; det = null; toast("Rilevazione eliminata"); render(); }
   catch { toast("Eliminazione non riuscita"); }
 }
 
@@ -756,6 +800,7 @@ function render() {
   document.body.classList.toggle("wide", det);
   if (!det) document.body.classList.remove("fs");
   if (det) requestAnimationFrame(fitTable);
+  fotoSalva();
 }
 /* la tabella del dettaglio occupa tutta l'altezza disponibile dello schermo */
 function fitTable() {
@@ -768,7 +813,12 @@ function fitTable() {
 }
 addEventListener("resize", () => requestAnimationFrame(fitTable));
 addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("fs")) { document.body.classList.remove("fs"); render(); } });
-window.addEventListener("hashchange", () => { if (view() !== "archivio") openId = null; confirmReset = false; render(); scrollTo(0, 0); });
+let hashTorna = false;
+window.addEventListener("hashchange", () => {
+  if (hashTorna) { hashTorna = false; return; }
+  if (openId && view() !== "archivio") { if (!lasciaDettaglio()) { hashTorna = true; location.hash = "archivio"; return; } openId = null; }
+  confirmReset = false; render(); scrollTo(0, 0);
+});
 
 function headerFields(obj, onChange, showErr) {
   const inp = (k, label, type = "text", extra, req) => {
@@ -791,12 +841,13 @@ function headerFields(obj, onChange, showErr) {
 
 /* campi delle referenze, condivisi tra tabella (PC) e schede (telefono) */
 const LABELS = { prodotto: "Prodotto", peso: "Peso in grammi", produttore: "Produttore", marchio: "Marchio o info", prezzo: "Prezzo al pezzo", prezzo_promo: "Prezzo promo", scadenza: "Scadenza", note: "Note", costo: "Costo acquisto", costo_netnet: "Costo net net", sconto_promo: "Sconto promo %" };
+const EURO = /^(prezzo|costo)/; // importi in euro: sempre con due decimali (1,90 e non 1,9)
 function fieldInput(r, k, kind, refresh, onChange, cls) {
   const unc = r.incerti?.includes(k);
   return el("input", { class: (cls || "") + (unc ? " unc" : ""), type: kind === "date" ? "date" : "text", inputmode: kind === "num" || kind === "pct" ? "decimal" : null,
     enterkeyhint: "next", autocomplete: "off", "aria-label": LABELS[k] || k,
-    value: kind === "num" && r[k] != null ? String(r[k]).replace(".", ",") : kind === "pct" && num(r[k]) != null ? String(+(num(r[k]) * 100).toFixed(2)).replace(".", ",") : (r[k] ?? ""),
-    onchange: e => { let v = e.target.value.trim(); if (kind === "num") v = num(v); if (kind === "pct") { v = num(v); v = v == null ? "" : v / 100; } r[k] = v === "" ? null : v; if (r.incerti) r.incerti = r.incerti.filter(f => f !== k); if (k === "prodotto" && r.match) { matchName(r); e.target.value = r.prodotto ?? ""; } e.target.classList.remove("unc"); refresh(); onChange(false); } });
+    value: kind === "num" && EURO.test(k) && num(r[k]) != null ? num(r[k]).toFixed(2).replace(".", ",") : kind === "num" && r[k] != null ? String(r[k]).replace(".", ",") : kind === "pct" && num(r[k]) != null ? String(+(num(r[k]) * 100).toFixed(2)).replace(".", ",") : (r[k] ?? ""),
+    onchange: e => { let v = e.target.value.trim(); if (kind === "num") { v = num(v); if (v != null && EURO.test(k)) e.target.value = v.toFixed(2).replace(".", ","); } if (kind === "pct") { v = num(v); v = v == null ? "" : v / 100; } r[k] = v === "" ? null : v; if (r.incerti) r.incerti = r.incerti.filter(f => f !== k); if (k === "prodotto" && r.match) { matchName(r); e.target.value = r.prodotto ?? ""; } e.target.classList.remove("unc"); refresh(); onChange(false); } });
 }
 function repSelect(r, onChange) {
   return el("select", { "aria-label": "Reparto", onchange: e => { r.reparto = e.target.value; onChange(false); } }, ...[...REPARTI.map(x => x[0]), ...(r.reparto === "TA/BT" ? ["TA/BT"] : [])].map(o => el("option", { value: o, selected: (r.reparto || "LS") === o }, o)));
@@ -859,7 +910,7 @@ function rowsTable(ril, onChange, opt = {}) {
   });
   const heads = [["Prodotto e avvisi"], ["Peso g", "num"], ["Produttore"], ["Marchio o info"], ["€/pz", "num"], ["€/pz promo", "num"], ["€/kg", "num"], ["Rep."],
     ...(cost ? [["IVA", "grp"], ["Costo", "num grp"], ["Margine", "num grp"], ["Costo NN", "num grp"], ["Marg. NN", "num grp"], ["Sc. promo", "num grp"]] : []),
-    ["Scadenza"], ["Note"], [""]];
+    ["Scadenza"], ["Note"], [el("span", { class: "vh" }, "Elimina")]];
   return el("div", { class: "tbl edit" + (opt.dense ? " dense fill" : "") }, el("table", null,
     el("thead", null, el("tr", null, ...heads.map(([h, c]) => el("th", { scope: "col", class: c || null }, h)))),
     tb));
@@ -932,18 +983,42 @@ function viewArchivio() {
   const ril = openId && archive.find(a => a.id === openId);
   if (ril) return [detail(ril)];
   if (!archive.length && archiveState !== "loading") return [...out, el("div", { class: "panel" }, el("h2", null, "Ancora nessuna rilevazione"), el("p", { class: "muted", style: "margin:0" }, "Le rilevazioni salvate compaiono qui, uguali su PC e telefono."), el("div", null, el("a", { class: "btnlink", href: "#rileva" }, "Fai la prima rilevazione")))];
-  out.push(el("div", { class: "list", role: "list" }, ...archive.map(a => {
+  const cerca = el("input", { id: "arcq", type: "search", value: arcQ, placeholder: "Cerca insegna, città o data…", "aria-label": "Cerca nell'archivio", autocomplete: "off",
+    oninput: e => { arcQ = e.target.value; clearTimeout(viewArchivio.t); viewArchivio.t = setTimeout(() => { render(); const i = $("#arcq"); i.focus(); i.setSelectionRange(arcQ.length, arcQ.length); }, 250); } });
+  const qq = nz(arcQ).split(" ").filter(Boolean);
+  const vis = qq.length ? archive.filter(a => { const t = nz(`${a.catena} ${a.luogo} ${itDate(a.data)}`); return qq.every(w => t.includes(w)); }) : archive;
+  out.push(cerca);
+  if (!vis.length) out.push(el("div", { class: "panel" }, el("p", { style: "margin:0" }, `Nessuna rilevazione per "${arcQ}".`), el("div", null, el("button", { class: "soft", onclick: () => { arcQ = ""; render(); } }, "Mostra tutte"))));
+  const mesi = new Map();
+  for (const a of vis) { const k = (a.data || "").slice(0, 7); if (!mesi.has(k)) mesi.set(k, []); mesi.get(k).push(a); }
+  const nomeMese = k => k ? new Date(k + "-15").toLocaleDateString("it-IT", { month: "long", year: "numeric" }) : "Senza data";
+  for (const [k, lista] of mesi) out.push(el("section", { class: "mese", "aria-label": nomeMese(k) },
+    el("h2", { class: "mese-h" }, nomeMese(k), el("span", { class: "small muted" }, " · " + lista.length)),
+    el("div", { class: "list", role: "list" }, ...lista.map(a => el("div", { role: "listitem" }, rigaArchivio(a))))));
+  return out;
+}
+let arcQ = "";
+function rigaArchivio(a) {
+  {
     const s = summary(a);
-    return el("button", { class: "item", role: "listitem", onclick: () => { openId = a.id; render(); scrollTo(0, 0); } },
+    return el("button", { class: "item", onclick: () => { openId = a.id; render(); scrollTo(0, 0); } },
       el("span", { class: "it-main" }, el("span", { class: "t" }, `${a.catena} · ${a.luogo}`), el("span", { class: "small muted" }, `${itDate(a.data)} · ${s.righe} referenze`)),
       el("span", { class: "r" }, ...(() => { const d = diffVisit(a); return d ? [d.su.length ? el("span", { class: "pill bad", text: "▲ " + d.su.length }) : null, d.giu.length ? el("span", { class: "pill ok", text: "▼ " + d.giu.length }) : null, d.promoNuove.length ? el("span", { class: "pill info", text: d.promoNuove.length + " nuove promo" }) : null] : []; })(), s.scaduti ? el("span", { class: "pill bad", text: s.scaduti + " scaduti" }) : null, s.tmc + s.inscadenza ? el("span", { class: "pill warn", text: (s.tmc + s.inscadenza) + " TMC/in scadenza" }) : null, s.promo ? el("span", { class: "pill neutral", text: s.promo + " promo" }) : null),
       el("span", { class: "chev", "aria-hidden": "true" }, "›"));
-  })));
-  return out;
+  }
 }
 let detView = lsGet("detView") || "cards";   // telefono: schede o tabella
+/* modifiche in corso nel dettaglio: sopravvivono agli aggiornamenti dell'archivio finché non si salva o si esce */
+let det = null; // { id, edit, dirty }
+function lasciaDettaglio() {
+  if (det?.dirty && !confirm("Hai modifiche non salvate in questa rilevazione. Uscire senza salvarle?")) return false;
+  det = null; return true;
+}
+addEventListener("beforeunload", e => { if (det?.dirty) { e.preventDefault(); e.returnValue = ""; } });
 function detail(ril) {
-  const edit = JSON.parse(JSON.stringify(ril));
+  if (!det || det.id !== ril.id) det = { id: ril.id, edit: JSON.parse(JSON.stringify(ril)), dirty: false };
+  const edit = det.edit;
+  const sporco = () => { det.dirty = true; saveBtn.disabled = false; };
   let confirmDel = false;
   const cost = hasCost(edit);
   const wrap = el("section", { class: "panel det", "aria-label": "Dettaglio rilevazione" });
@@ -953,19 +1028,20 @@ function detail(ril) {
     s.scaduti ? el("span", { class: "pill bad", text: s.scaduti + " scaduti" }) : null,
     s.tmc + s.inscadenza ? el("span", { class: "pill warn", text: (s.tmc + s.inscadenza) + " TMC/in scadenza" }) : null,
     s.promo ? el("span", { class: "pill info", text: s.promo + " in promo" }) : null); };
-  const saveBtn = el("button", { class: "primary", disabled: true, onclick: async () => {
-    try { const { id, ...body } = edit; body.aggiornata = new Date().toISOString(); await caps.db.collection("rilevazioni").doc(ril.id).set(JSON.parse(JSON.stringify(body))); saveBtn.disabled = true; toast("Modifiche salvate"); }
-    catch { toast("Salvataggio non riuscito, riprova"); } } }, "Salva modifiche");
+  const saveBtn = el("button", { class: "primary", disabled: !det.dirty, onclick: async () => {
+    try { const { id, ...body } = edit; body.aggiornata = new Date().toISOString(); det.dirty = false; saveBtn.disabled = true; await caps.db.collection("rilevazioni").doc(ril.id).set(JSON.parse(JSON.stringify(body))); toast("Modifiche salvate"); }
+    catch { det.dirty = true; saveBtn.disabled = false; toast("Salvataggio non riuscito, riprova"); return; }
+  } }, "Salva modifiche");
   let hdrOpen = false;
   const paint = () => {
     const fs = document.body.classList.contains("fs"), mob = isMobile(), table = !mob || detView === "table";
     kpiSlot.replaceChildren(ckpi());
     const fsBtn = table ? el("button", { onclick: () => { document.body.classList.toggle("fs"); paint(); scrollTo(0, 0); requestAnimationFrame(fitTable); } }, fs ? (mob ? "✕ Esci" : "✕ Esci da schermo intero") : "⤢ Schermo intero") : null;
-    const hdr = hdrOpen && !fs ? el("div", { class: "hdrbox" }, headerFields(edit, () => { saveBtn.disabled = false; }, false)) : null;
+    const hdr = hdrOpen && !fs ? el("div", { class: "hdrbox" }, headerFields(edit, sporco, false)) : null;
     wrap.replaceChildren(...[
       el("div", { class: "dtop" },
-        fs ? null : el("button", { class: "ghost", style: "padding-inline:6px", onclick: () => { openId = null; render(); } }, "‹ Archivio"),
-        el("h2", null, `${edit.catena} · ${edit.luogo} · ${itDate(edit.data)}`),
+        fs ? null : el("button", { class: "ghost", style: "padding-inline:6px", onclick: () => { if (!lasciaDettaglio()) return; openId = null; render(); } }, "‹ Archivio"),
+        el("h1", { class: "det-h" }, `${edit.catena} · ${edit.luogo} · ${itDate(edit.data)}`),
         kpiSlot,
         el("div", { class: "sp" },
           mob ? el("div", { class: "seg hide-fs", role: "group", "aria-label": "Vista" },
@@ -977,8 +1053,8 @@ function detail(ril) {
           mob ? null : saveBtn)),
       hdr,
       alertsPanel(edit),
-      table ? rowsTable(edit, full => { saveBtn.disabled = false; if (full) { paint(); requestAnimationFrame(fitTable); } else kpiSlot.replaceChildren(ckpi()); }, { cost, dense: true })
-        : rowsCards(edit, full => { saveBtn.disabled = false; if (full) paint(); else kpiSlot.replaceChildren(ckpi()); }),
+      table ? rowsTable(edit, full => { sporco(); if (full) { paint(); requestAnimationFrame(fitTable); } else kpiSlot.replaceChildren(ckpi()); }, { cost, dense: true })
+        : rowsCards(edit, full => { sporco(); if (full) paint(); else kpiSlot.replaceChildren(ckpi()); }),
       edit.osservazioni?.length ? el("div", { class: "hide-fs", style: "display:grid;gap:6px" }, el("h3", null, "Osservazioni"), el("ul", { class: "obs" }, ...edit.osservazioni.map(o => el("li", null, o)))) : null,
       el("div", { class: "row hide-fs" },
         confirmDel ? el("span", { class: "row" }, el("span", { class: "small" }, "Eliminare definitivamente questa rilevazione?"), el("button", { class: "danger", onclick: () => deleteRil(ril.id) }, "Sì, elimina"), el("button", { onclick: () => { confirmDel = false; paint(); } }, "Annulla"))
@@ -1078,7 +1154,7 @@ async function subscribeConfig() {
   await ready; if (!caps.db) return;
   caps.db.collection("config").onSnapshot(snap => {
     for (const d of snap.docs) { if (d.id === "nomi") nomi = { voci: [], ...d.data() }; if (d.id === "negozi") negozi = { voci: [], ...d.data() }; }
-    buildNameIdx(); if (!document.activeElement || !document.activeElement.matches("input,select,textarea")) render();
+    buildNameIdx(); renderSafe();
   }, () => {});
   caps.db.collection("ean").onSnapshot(snap => { eanMap = {}; for (const d of snap.docs) eanMap[d.id] = d.data(); }, () => {});
 }
@@ -1423,17 +1499,18 @@ function viewNegozi() {
   const search = el("input", { id: "negq", type: "search", placeholder: "Cerca insegna o città…", "aria-label": "Cerca punto vendita", value: negQ,
     oninput: e => { negQ = e.target.value; clearTimeout(viewNegozi.t); viewNegozi.t = setTimeout(() => { render(); const i = $("#negq"); i.focus(); i.setSelectionRange(negQ.length, negQ.length); }, 250); } });
   out.push(el("section", { class: "panel", "aria-labelledby": "all-h" }, el("div", { class: "row" }, el("h2", { id: "all-h" }, "Tutti i punti vendita")), search,
-    el("div", { class: "stores" }, ...shown.map(s => el("article", { class: "store" },
-      el("div", { class: "st-h" }, el("span", { class: "t" }, `${s.catena} · ${s.luogo}`),
-        el("span", { class: "small muted" }, s.visite.length ? `${s.visite.length} ${s.visite.length === 1 ? "visita" : "visite"} · ultima ${itDate(s.ultima)}` : "nessuna visita"),
-        s.due ? el("span", { class: "pill " + dueText(s.due).c, text: dueText(s.due).t }) : null),
+    el("div", { class: "stores" }, ...shown.map(s => { const k = storeKey(s.catena, s.luogo), fq = FREQ.find(([v]) => v && String(s.cfg?.ogni || "") === v); return el("details", { class: "store", open: negAperti.has(k), ontoggle: e => { e.target.open ? negAperti.add(k) : negAperti.delete(k); } },
+      el("summary", { class: "st-h" }, el("span", { class: "it-main" }, el("span", { class: "t" }, `${s.catena} · ${s.luogo}`),
+        el("span", { class: "small muted" }, [s.visite.length ? `${s.visite.length} ${s.visite.length === 1 ? "visita" : "visite"} · ultima ${itDate(s.ultima)}` : "nessuna visita", fq ? fq[1].toLowerCase() : null, s.cfg?.prossima ? "prossima " + itDate(s.cfg.prossima) : null].filter(Boolean).join(" · "))),
+        el("span", { class: "r" }, s.due ? el("span", { class: "pill " + dueText(s.due).c, text: dueText(s.due).t }) : null, el("span", { class: "chev", "aria-hidden": "true" }, "›"))),
       el("div", { class: "st-f" },
         el("label", { class: "f" }, "Frequenza", el("select", { onchange: e => setStoreCfg(s, { ogni: e.target.value ? +e.target.value : null }) }, ...FREQ.map(([v, l]) => el("option", { value: v, selected: String(s.cfg?.ogni || "") === v }, l)))),
         el("label", { class: "f" }, "Prossima visita", el("input", { type: "date", value: s.cfg?.prossima || "", onchange: e => setStoreCfg(s, { prossima: e.target.value || null }) })),
         el("div", { class: "st-b" }, el("button", { class: "soft", onclick: () => startAt(s) }, "Inizia"),
-          s.visite.length ? el("button", { class: "ghost", onclick: () => { openId = s.visite[0].id; location.hash = "archivio"; } }, "Ultima") : null)))))));
+          s.visite.length ? el("button", { class: "ghost", onclick: () => { openId = s.visite[0].id; location.hash = "archivio"; } }, "Apri l'ultima") : null))); }))));
   return out;
 }
+const negAperti = new Set();
 function calendar(list) {
   const [y, m] = calMonth.split("-").map(Number), first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (first.getUTCDay() + 6) % 7, today = todayISO();
@@ -1484,12 +1561,38 @@ function viewImpostazioni() {
       el("span", { class: "r" }, el("button", { class: "soft", onclick: () => { nomi.voci.push({ nome: n, alias: [] }); saveNomi(); render(); } }, "Aggiungi"),
         el("select", { "aria-label": "Collega " + n + " a", style: "width:auto;max-width:220px", onchange: e => { if (e.target.value) { addAlias(e.target.value, n); render(); } } },
           el("option", { value: "" }, "Collega a…"), ...(suggestName(n) ? [el("option", { value: suggestName(n) }, "★ " + suggestName(n))] : []), ...voci.map(v => el("option", { value: v.nome }, v.nome)))))))));
+  const dop = doppioni(voci, use);
+  if (dop.length) out.push(el("details", { class: "panel dop", open: dopAperto, ontoggle: e => { dopAperto = e.target.open; } },
+    el("summary", null, el("h2", null, `Possibili doppioni (${dop.length})`), el("span", { class: "small muted" }, "Nomi quasi uguali: uniscili e il secondo diventa un'eccezione del primo.")),
+    el("div", { class: "list" }, ...dop.slice(0, 40).map(([a, b]) => el("div", { class: "item static" },
+      el("span", { class: "it-main" }, el("span", { class: "t" }, a.nome), el("span", { class: "small muted" }, `e "${b.nome}" (${use.get(b.nome) || 0} prezzi)`)),
+      el("span", { class: "r" }, el("button", { class: "soft", onclick: () => { a.alias = [...new Set([...(a.alias || []), b.nome, ...(b.alias || [])])]; nomi.voci = voci.filter(x => x !== b); saveNomi(); toast(`"${b.nome}" ora è un'eccezione di ${a.nome}`, { label: "Annulla", fn: () => { a.alias = a.alias.filter(x => x !== b.nome && !(b.alias || []).includes(x)); nomi.voci.push(b); saveNomi(); render(); } }); render(); } }, "Unisci"),
+        el("button", { class: "ghost", onclick: () => { dopIgnora.add(a.nome + "|" + b.nome); lsSet("dopIgnora", [...dopIgnora]); render(); } }, "Sono diversi")))))));
+  const tutti = prodTutti || words.length;
+  const elenco = tutti ? shown : [...shown].sort((x, y) => (use.get(y.nome) || 0) - (use.get(x.nome) || 0) || x.nome.localeCompare(y.nome, "it")).slice(0, 30);
   out.push(el("section", { class: "panel", "aria-labelledby": "an-h" },
-    el("div", { style: "display:grid;gap:4px" }, el("h2", { id: "an-h" }, "Prodotti"),
+    el("div", { style: "display:grid;gap:4px" }, el("h2", { id: "an-h" }, "Anagrafica"),
       el("span", { class: "small muted" }, `${voci.length} nomi standard · ${nEcc} eccezioni · ${Object.keys(eanMap).length} codici EAN. Le eccezioni sono i modi diversi in cui lo stesso prodotto è stato scritto: l'app li riporta al nome standard in analisi e nelle nuove rilevazioni.`)),
     el("div", { class: "row" }, search, tidy(prodQ) && !findStd(prodQ) ? el("button", { class: "soft", onclick: () => { const n = tidy(prodQ); nomi.voci.push({ nome: n, alias: [] }); prodOpen = n; prodQ = ""; saveNomi(); render(); } }, `+ Aggiungi "${tidy(prodQ)}"`) : null),
-    el("div", { class: "plist" }, ...shown.slice(0, 200).map(v => prodRow(v, use, voci))),
-    shown.length > 200 ? el("div", { class: "small muted" }, `Mostrati 200 nomi su ${shown.length}: affina la ricerca.`) : null));
+    !tutti ? el("h3", null, "I 30 più rilevati") : null,
+    el("div", { class: "plist" }, ...elenco.slice(0, 200).map(v => prodRow(v, use, voci))),
+    !tutti && shown.length > 30 ? el("div", null, el("button", { class: "soft", onclick: () => { prodTutti = true; render(); } }, `Mostra tutti i ${shown.length} nomi in ordine alfabetico`)) : null,
+    tutti && elenco.length > 200 ? el("div", { class: "small muted" }, `Mostrati 200 nomi su ${elenco.length}: affina la ricerca.`) : null));
+  return out;
+}
+let prodTutti = false, dopAperto = false;
+const dopIgnora = new Set(lsGet("dopIgnora") || []);
+/* nomi quasi uguali: stesse parole a meno di articoli, preposizioni e finale singolare/plurale (arancina / arancini al ...) */
+function doppioni(voci, use) {
+  const VUOTE = new Set(["al", "alla", "allo", "ai", "agli", "alle", "e", "di", "del", "della", "dei", "con", "in", "a", "il", "la", "lo"]);
+  const chiave = n => nz(n).replace(/[^a-z0-9àèéìòù% ]/g, " ").split(" ").filter(w => w && !VUOTE.has(w)).map(w => w.length > 3 ? w.replace(/[aeiou]$/, "") : w).sort().join(" ");
+  const gruppi = new Map();
+  for (const v of voci) { const k = chiave(v.nome); if (!k) continue; if (!gruppi.has(k)) gruppi.set(k, []); gruppi.get(k).push(v); }
+  const out = [];
+  for (const g of gruppi.values()) if (g.length > 1) {
+    g.sort((x, y) => (use.get(y.nome) || 0) - (use.get(x.nome) || 0) || x.nome.length - y.nome.length);
+    for (const b of g.slice(1)) if (!dopIgnora.has(g[0].nome + "|" + b.nome)) out.push([g[0], b]);
+  }
   return out;
 }
 
