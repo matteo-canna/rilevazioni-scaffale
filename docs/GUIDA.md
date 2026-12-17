@@ -91,12 +91,19 @@ Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivi
 ## 8. Passare al vostro server privato
 
 1. Installate Supabase sul server con Docker seguendo la guida ufficiale *Self-Hosting with Docker* (minimo 4 GB di RAM).
-2. Eseguite lo stesso file `supabase/migrations/20261217000000_init.sql`, create gli utenti e compilate `utenti_autorizzati` come nella sezione 2.
+2. Eseguite i file di `supabase/migrations/` in ordine di data, create gli utenti e compilate `utenti_autorizzati` come nella sezione 2.
 3. Pubblicate la funzione `analizza-foto` con il segreto `ANTHROPIC_API_KEY`.
 4. Dalla vecchia installazione: **Scarica backup completo**. Nella nuova: **Importa backup…**.
 5. Cambiate `supabaseUrl` e `supabaseAnonKey` in `web/config.js`, ripubblicate la web app e rigenerate gli installer desktop.
 
 Il codice dell'app non cambia.
+
+## 9. Privacy e registro modifiche (GDPR)
+
+1. Supabase > **SQL Editor > New query**: incolla tutto il file `supabase/migrations/20261218010000_registro_modifiche.sql` e premi **Run**. Va eseguito dopo gli altri script; rieseguirlo non fa danni (se più avanti si passa a più clienti con ruoli, rieseguirlo dopo quello script per applicare i permessi per ruolo).
+2. Da quel momento il database annota da solo ogni inserimento, modifica ed eliminazione, con data, ora e account. Nessuno può cambiare o cancellare il registro dall'app; le voci più vecchie di 24 mesi si cancellano da sole.
+3. Nell'app: **Impostazioni > Registro modifiche**. Tocca una voce per vedere cosa è cambiato (per esempio "prezzo 1,75 → 1,65"); **Scarica in Excel** esporta tutto il registro.
+4. Le bozze di informativa privacy, accordo responsabile del trattamento e scheda per il registro dei trattamenti sono in `docs/privacy/`: vanno fatte rivedere a un legale prima dell'uso.
 
 ---
 
