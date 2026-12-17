@@ -297,7 +297,7 @@ async function ripristinaPrecedente() {
   if (await salvaListino(prec.voci, prec.origine, true)) { toast("Ripristinato il listino precedente"); render(); }
 }
 
-const puoModificareLs = () => typeof Backend.puo !== "function" || Backend.puo("salvare") !== false;
+const puoModificareLs = () => typeof Backend.puo !== "function" || Backend.puo("importare") !== false; // con i ruoli: solo responsabile e amministratore modificano il listino
 function viewListino() {
   const voci = listino.voci || [], modifica = puoModificareLs();
   const out = [el("div", { class: "ls-h" }, el("h1", null, "Listino"),
