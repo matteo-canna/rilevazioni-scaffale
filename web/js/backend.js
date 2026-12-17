@@ -3,7 +3,10 @@
    - db:        collezioni di documenti JSON sincronizzate in tempo reale (stessa forma del prototipo)
    - sample:    analisi foto con Claude, tramite la funzione server "analizza-foto"
    - downloads: salvataggio di Excel/PDF (browser, iPhone, app desktop Tauri)
-   Gestisce anche login, cache locale per lavorare senza rete e coda delle modifiche non ancora inviate. */
+   Gestisce anche login, cache locale per lavorare senza rete e coda delle modifiche non ancora inviate.
+   Piu' clienti: ogni utente lavora su un cliente alla volta (con il suo ruolo); tutte le letture e scritture
+   sono filtrate per quel cliente. Se il database non ha ancora la migrazione "clienti_ruoli" l'app funziona
+   come prima (un solo archivio, nessun ruolo). */
 (function () {
   "use strict";
   const cfg = window.RILEVAZIONI_CONFIG || {};
@@ -92,17 +95,52 @@
     gate(h("div", { class: "card" }, h("h1", { text: title }), h("p", { text }), action || null));
   }
 
+  /* ---------------- clienti e ruoli ---------------- */
+  const CLIENTI = "ril-clienti", SCELTO = "ril-cliente";
+  let clienti = lsGet(CLIENTI) || [];   // [{ id, nome, ruolo }]
+  let attuale = null;                    // cliente in uso; null = database senza clienti (versione precedente)
+  let legacy = false;
+  const RUOLI = { amministratore: "Amministratore", responsabile: "Responsabile", rilevatore: "Rilevatore", lettura: "Sola lettura" };
+  function scegli() {
+    const id = lsGet(SCELTO);
+    attuale = clienti.find(c => c.id === id) || clienti[0] || null;
+  }
+  scegli(); // senza rete vale l'ultimo elenco salvato
+  async function caricaClienti() {
+    const { data, error } = await sb.rpc("miei_clienti");
+    if (error) {
+      if (error.code === "PGRST202" || /miei_clienti/.test(error.message || "")) { legacy = true; return "legacy"; }
+      return "offline"; // senza rete si usa l'elenco salvato
+    }
+    clienti = data || []; lsSet(CLIENTI, clienti); scegli();
+    return clienti.length ? "ok" : "nessuno";
+  }
+  function sceltaCliente() {
+    gate(h("div", { class: "card" },
+      h("h1", { text: "Scegli il cliente" }),
+      ...clienti.map(c => h("button", { type: "button", onclick: () => { lsSet(SCELTO, c.id); scegli(); entra(); } }, `${c.nome} · ${RUOLI[c.ruolo] || c.ruolo}`)),
+      h("button", { type: "button", class: "link", text: "Esci", onclick: () => logout() })));
+  }
+
   /* ---------------- avvio e sessione ---------------- */
   let resolveReady; const ready = new Promise(r => resolveReady = r);
   let started = false;
   async function afterLogin() {
-    const { data, error } = await sb.rpc("autorizzato");
-    if (!error && data === false) {
-      message("Account non abilitato", "Questo account non è tra gli utenti autorizzati. Chiedi a chi gestisce l'app di aggiungerlo.",
-        h("button", { text: "Esci", onclick: () => logout() }));
-      return;
+    const esito = await caricaClienti();
+    if (esito === "legacy") {
+      const { data, error } = await sb.rpc("autorizzato");
+      if (!error && data === false) return nonAbilitato();
     }
-    // senza rete (error) si entra comunque con i dati in cache
+    if (esito === "nessuno") return nonAbilitato();
+    if (!legacy && clienti.length > 1 && !lsGet(SCELTO) && !started) return sceltaCliente();
+    entra();
+  }
+  function nonAbilitato() {
+    message("Account non abilitato", "Questo account non è ancora collegato a nessun cliente. Chiedi a un responsabile di aggiungerti dalle Impostazioni.",
+      h("button", { text: "Esci", onclick: () => logout() }));
+  }
+  function entra() {
+    // senza rete si entra comunque con i dati in cache
     gate(null);
     if (!started) { started = true; resolveReady(true); }
   }
@@ -120,7 +158,7 @@
     if (data.session) afterLogin(); else loginForm();
   }
   async function logout() {
-    for (const k of Object.keys(localStorage)) if (k.startsWith("ril-cache:")) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith("ril-cache:") || k === CLIENTI || k === SCELTO) localStorage.removeItem(k);
     await sb.auth.signOut();
   }
   async function user() { const { data } = await sb.auth.getSession(); return data.session?.user || null; }
@@ -133,29 +171,32 @@
   const PENDING = "ril-pending";
   let pending = lsGet(PENDING) || [];
 
+  const cid = () => attuale?.id || null;
+  const cacheKey = name => "ril-cache:" + (cid() ? cid() + ":" : "") + name;
+  const perCliente = q => cid() ? q.eq("cliente_id", cid()) : q;
   function col(name) {
     let c = cols.get(name);
     if (!c) {
-      const cached = lsGet("ril-cache:" + name);
+      const cached = lsGet(cacheKey(name));
       c = { name, docs: new Map(cached ? Object.entries(cached) : []), listeners: new Set(), live: false, hasCache: !!cached };
       cols.set(name, c);
     }
     return c;
   }
-  function persist(c) { lsSet("ril-cache:" + c.name, Object.fromEntries(c.docs)); }
+  function persist(c) { lsSet(cacheKey(c.name), Object.fromEntries(c.docs)); }
   function emit(c) {
     const docs = [...c.docs].map(([id, d]) => ({ id, data: () => structuredClone(d) }));
     const snap = { docs, metadata: { fromCache: !c.live } };
     for (const l of c.listeners) try { l.next(snap); } catch (e) { console.error(e); }
   }
   function applyPendingTo(c) {
-    for (const p of pending) if (p.col === c.name) { if (p.op === "set") c.docs.set(p.id, p.data); else c.docs.delete(p.id); }
+    for (const p of pending) if (p.col === c.name && (p.cli || null) === cid()) { if (p.op === "set") c.docs.set(p.id, p.data); else c.docs.delete(p.id); }
   }
 
   async function fetchCol(c) {
     const all = new Map();
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from(TABLE).select("id,dati").eq("collezione", c.name).order("id").range(from, from + 999);
+      const { data, error } = await perCliente(sb.from(TABLE).select("id,dati").eq("collezione", c.name)).order("id").range(from, from + 999);
       if (error) throw error;
       for (const r of data) all.set(r.id, r.dati);
       if (data.length < 1000) break;
@@ -169,8 +210,9 @@
     if (!sb) return;
     if (channel) { sb.removeChannel(channel); channel = null; }
     channel = sb.channel("documenti-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: TABLE }, payload => {
+      .on("postgres_changes", { event: "*", schema: "public", table: TABLE, ...(cid() ? { filter: "cliente_id=eq." + cid() } : {}) }, payload => {
         const row = payload.eventType === "DELETE" ? payload.old : payload.new;
+        if (cid() && row?.cliente_id && row.cliente_id !== cid()) return;
         const c = cols.get(row?.collezione); if (!c) return;
         if (payload.eventType === "DELETE") c.docs.delete(row.id); else c.docs.set(row.id, row.dati);
         applyPendingTo(c); persist(c); emit(c);
@@ -192,10 +234,11 @@
   }
   const isNetErr = e => !navigator.onLine || e instanceof TypeError || /fetch|network|Failed to/i.test(String(e?.message || e));
   async function send(p) {
-    const q = sb.from(TABLE);
+    const q = sb.from(TABLE), cli = p.cli || null;
+    if (cli && legacy) return; // modifica di un cliente su un database senza clienti: non applicabile
     const { error } = p.op === "set"
-      ? await q.upsert({ collezione: p.col, id: p.id, dati: p.data }, { onConflict: "collezione,id" })
-      : await q.delete().eq("collezione", p.col).eq("id", p.id);
+      ? await q.upsert(cli ? { cliente_id: cli, collezione: p.col, id: p.id, dati: p.data } : { collezione: p.col, id: p.id, dati: p.data }, { onConflict: cli ? "cliente_id,collezione,id" : "collezione,id" })
+      : await (cli ? q.delete().eq("cliente_id", cli) : q.delete()).eq("collezione", p.col).eq("id", p.id);
     if (error) throw error;
   }
   let flushing = false;
@@ -209,7 +252,7 @@
     } finally { flushing = false; }
   }
   async function write(p) {
-    const c = col(p.col);
+    const c = col(p.col); p.cli = cid();
     try { await send(p); }
     catch (e) {
       if (!isNetErr(e)) {
@@ -235,19 +278,22 @@
         },
         doc(id) {
           return {
-            set: data => write({ col: name, id: String(id), op: "set", data: JSON.parse(JSON.stringify(data)) }),
-            delete: () => write({ col: name, id: String(id), op: "delete" }),
+            set: data => sola() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "set", data: JSON.parse(JSON.stringify(data)) }),
+            delete: () => !puoEliminare() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "delete" }),
           };
         },
       };
     },
   };
 
-  /* backup completo (per spostare i dati su un altro server) */
+  const sola = () => !legacy && attuale?.ruolo === "lettura";
+  const puoEliminare = () => legacy || !attuale || ["amministratore", "responsabile"].includes(attuale.ruolo);
+
+  /* backup completo del cliente in uso (per spostare i dati su un altro server o in un altro cliente) */
   async function exportAll() {
     const out = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from(TABLE).select("collezione,id,dati").order("collezione").order("id").range(from, from + 999);
+      const { data, error } = await perCliente(sb.from(TABLE).select("collezione,id,dati")).order("collezione").order("id").range(from, from + 999);
       if (error) throw error;
       out.push(...data.map(r => ({ collection: r.collezione, id: r.id, data: r.dati })));
       if (data.length < 1000) break;
@@ -255,9 +301,9 @@
     return out;
   }
   async function importAll(docs) {
-    const rows = docs.filter(d => d && d.collection && d.id && d.data).map(d => ({ collezione: String(d.collection), id: String(d.id), dati: d.data }));
+    const rows = docs.filter(d => d && d.collection && d.id && d.data).map(d => ({ ...(cid() ? { cliente_id: cid() } : {}), collezione: String(d.collection), id: String(d.id), dati: d.data }));
     for (let i = 0; i < rows.length; i += 200) {
-      const { error } = await sb.from(TABLE).upsert(rows.slice(i, i + 200), { onConflict: "collezione,id" });
+      const { error } = await sb.from(TABLE).upsert(rows.slice(i, i + 200), { onConflict: cid() ? "cliente_id,collezione,id" : "collezione,id" });
       if (error) throw error;
     }
     refreshAll();
@@ -310,11 +356,58 @@
     },
   };
 
+  /* ---------------- gestione clienti e utenti (Impostazioni) ---------------- */
+  const ok = ({ data, error }) => { if (error) throw Object.assign(err(error.code === "42501" ? "permission" : error.hint || "unavailable", error.message), { pg: error.code }); return data; };
+  const gestione = {
+    async membri() { return ok(await sb.from("membri").select("email,nome,ruolo,creato_il").eq("cliente_id", cid()).order("email")); },
+    async aggiungi({ email, nome, ruolo }) { return ok(await sb.from("membri").insert({ cliente_id: cid(), email: email.trim().toLowerCase(), nome: nome || null, ruolo })); },
+    async cambiaRuolo(email, ruolo) { return ok(await sb.from("membri").update({ ruolo }).eq("cliente_id", cid()).eq("email", email)); },
+    async rimuovi(email) { return ok(await sb.from("membri").delete().eq("cliente_id", cid()).eq("email", email)); },
+    async creaAccesso(email, modo) {
+      const { data } = await sb.auth.getSession();
+      let r;
+      try {
+        r = await fetch(cfg.supabaseUrl.replace(/\/$/, "") + "/functions/v1/crea-accesso", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session?.access_token, apikey: cfg.supabaseAnonKey },
+          body: JSON.stringify({ cliente_id: cid(), email, modo, redirect: cfg.webAppUrl || undefined }),
+        });
+      } catch { throw err("unavailable"); }
+      let out = null; try { out = await r.json(); } catch {}
+      if (!r.ok) throw err(r.status === 404 && !out?.codice ? "not_configured" : out?.codice || "unavailable", out?.messaggio);
+      return out; // { esito: "creato", password } | { esito: "invitato" } | { esito: "esistente" }
+    },
+    async rinominaCliente(nome) {
+      ok(await sb.from("clienti").update({ nome }).eq("id", cid()));
+      await caricaClienti(); return attuale;
+    },
+    async nuovoCliente(nome) {
+      const c = ok(await sb.from("clienti").insert({ nome }).select("id,nome").single());
+      await caricaClienti(); return c;
+    },
+  };
+  function cambiaCliente(id) {
+    if (!clienti.some(c => c.id === id) || id === cid()) return;
+    lsSet(SCELTO, id); location.reload();
+  }
+
   window.Backend = {
     ready, configured, isTauri,
     use: name => ({ db, sample, downloads })[name] || null,
     user, logout, updateProfile, changePassword, exportAll, importAll,
     server: () => cfg.supabaseUrl,
+    /* piu' clienti e ruoli */
+    multiCliente: () => !legacy && !!attuale,
+    cliente: () => attuale ? { ...attuale } : null,
+    clienti: () => clienti.map(c => ({ ...c })),
+    ruolo: () => legacy || !attuale ? "responsabile" : attuale.ruolo,
+    puo: azione => {
+      const r = legacy || !attuale ? "responsabile" : attuale.ruolo;
+      const ammessi = { salvare: ["amministratore", "responsabile", "rilevatore"], eliminare: ["amministratore", "responsabile"], utenti: ["amministratore", "responsabile"], importare: ["amministratore", "responsabile"], clienti: ["amministratore"] }[azione] || [];
+      return ammessi.includes(r) && (azione !== "utenti" && azione !== "clienti" || !legacy);
+    },
+    nomiRuoli: RUOLI,
+    cambiaCliente, gestione,
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   syncBadge();

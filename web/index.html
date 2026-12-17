@@ -340,6 +340,11 @@ button.rep[aria-pressed="true"] .small{color:var(--accent)}
 .prof{display:flex;align-items:center;gap:14px}
 .avatar{width:56px;height:56px;border-radius:999px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:1.4rem;flex:none}
 .acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.ut-l{list-style:none;margin:0;padding:0;display:grid}
+.ut-r{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.ut-r:first-child{border-top:0}
+.ut-form,.ut-pw{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
+.ut-code{font:600 1.1rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;user-select:all;overflow-wrap:anywhere}
 @media (max-width:760px){.acc-grid{grid-template-columns:1fr;gap:12px}}
 .arcnav{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:-4px;scrollbar-width:none}
 .arcnav a{flex:none;text-decoration:none;color:var(--muted);font-weight:600;padding:10px 14px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border-bottom:3px solid transparent;margin-bottom:-1px}
@@ -457,6 +462,7 @@ details.ult-c[open]>summary::after,details.dop[open]>summary::after{content:"Nas
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="js/rileva.js"></script>
+<script src="js/utenti.js"></script>
 <script>
 "use strict";
 /* ---------- helpers ---------- */
@@ -1056,7 +1062,7 @@ function detail(ril) {
       table ? rowsTable(edit, full => { sporco(); if (full) { paint(); requestAnimationFrame(fitTable); } else kpiSlot.replaceChildren(ckpi()); }, { cost, dense: true })
         : rowsCards(edit, full => { sporco(); if (full) paint(); else kpiSlot.replaceChildren(ckpi()); }),
       edit.osservazioni?.length ? el("div", { class: "hide-fs", style: "display:grid;gap:6px" }, el("h3", null, "Osservazioni"), el("ul", { class: "obs" }, ...edit.osservazioni.map(o => el("li", null, o)))) : null,
-      el("div", { class: "row hide-fs" },
+      !Backend.puo("eliminare") ? null : el("div", { class: "row hide-fs" },
         confirmDel ? el("span", { class: "row" }, el("span", { class: "small" }, "Eliminare definitivamente questa rilevazione?"), el("button", { class: "danger", onclick: () => deleteRil(ril.id) }, "Sì, elimina"), el("button", { onclick: () => { confirmDel = false; paint(); } }, "Annulla"))
           : el("button", { class: "ghost danger", onclick: () => { confirmDel = true; paint(); } }, "Elimina rilevazione")),
       mob ? el("div", { class: "actionbar" }, saveBtn) : null].filter(Boolean));
