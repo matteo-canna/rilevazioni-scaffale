@@ -1,7 +1,7 @@
 node_modules/
 src-tauri/target/
 src-tauri/gen/
-dati/
+/dati/
 *.env
 .env*
 supabase/.temp/
