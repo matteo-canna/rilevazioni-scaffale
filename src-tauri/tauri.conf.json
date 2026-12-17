@@ -50,7 +50,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "CHIAVE-PUBBLICA-DA-INSERIRE",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCMzIyRUE0NDc5NkMyQUYKUldTdndwWkhwQzR5KzgySGp6T1hicWJ4VC9qdWFwODFJZndxWkF6cTd5a2ZlcVR0a1NWc25hYnMK",
       "endpoints": [
         "https://github.com/matteo-canna/rilevazioni-scaffale/releases/latest/download/latest.json"
       ],
