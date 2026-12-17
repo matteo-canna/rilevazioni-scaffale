@@ -183,3 +183,17 @@ begin new.email := lower(trim(new.email)); return new; end $$;
 drop trigger if exists membri_email on public.membri;
 create trigger membri_email before insert or update on public.membri
   for each row execute function public.membri_email_minuscola();
+
+/* Registro modifiche (GDPR), se e' gia' stato installato prima di questo script:
+   le voci vecchie passano al cliente principale e lo leggono solo i responsabili di quel cliente. */
+do $$
+begin
+  if to_regclass('public.registro_modifiche') is not null then
+    update public.registro_modifiche set cliente_id = (select cliente_id from public.documenti limit 1)
+      where cliente_id is null and (select count(distinct cliente_id) from public.documenti) = 1;
+    drop policy if exists "solo autorizzati: lettura registro" on public.registro_modifiche;
+    drop policy if exists "responsabili: lettura registro" on public.registro_modifiche;
+    create policy "responsabili: lettura registro" on public.registro_modifiche
+      for select to authenticated using (public.ha_ruolo(cliente_id, array['responsabile']));
+  end if;
+end $$;

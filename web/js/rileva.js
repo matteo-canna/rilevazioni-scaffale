@@ -563,6 +563,6 @@ function viewAccount() {
 
   return [
     el("h1", null, "Impostazioni"),
-    el("div", { class: "acc-grid" }, el("div", { style: "display:grid;gap:20px" }, prof, ...(typeof pannelliAccesso === "function" ? pannelliAccesso() : []), pw, conto), el("div", { style: "display:grid;gap:20px" }, aspetto, dati, app)),
+    el("div", { class: "acc-grid" }, el("div", { style: "display:grid;gap:20px" }, prof, pw, conto), el("div", { style: "display:grid;gap:20px" }, aspetto, dati, app)),
   ];
 }

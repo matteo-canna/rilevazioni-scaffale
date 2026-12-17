@@ -14,6 +14,21 @@ function caricaMembri() {
   Backend.gestione.membri().then(m => { membri = m; render(); }).catch(() => { membri = null; membriErr = "Elenco utenti non disponibile: serve la connessione"; render(); });
 }
 
+/* Aggancio alla pagina Impostazioni (viewAccount di rileva.js): i pannelli vanno sotto "Profilo". */
+document.addEventListener("DOMContentLoaded", () => {
+  if (typeof viewAccount !== "function" || viewAccount.conUtenti) return;
+  const originale = viewAccount;
+  viewAccount = function () {
+    const parti = originale.apply(this, arguments);
+    const extra = pannelliAccesso();
+    const griglia = parti.find(p => p?.classList?.contains("acc-grid"));
+    const prof = griglia?.firstElementChild?.firstElementChild;
+    if (extra.length && prof) prof.after(...extra);
+    return parti;
+  };
+  viewAccount.conUtenti = true;
+});
+
 function pannelliAccesso() {
   if (!window.Backend?.multiCliente?.()) return [];
   return [pannelloCliente(), Backend.puo("utenti") ? pannelloUtenti() : null].filter(Boolean);

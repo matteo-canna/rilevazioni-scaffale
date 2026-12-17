@@ -34,7 +34,7 @@ Il codice è nel repository GitHub `matteo-canna/rilevazioni-scaffale`. Serve pe
 
 ### 2bis. Clienti, utenti e ruoli
 
-Dopo il file `init.sql`, nello stesso modo esegui anche `supabase/migrations/20261218000000_clienti_ruoli.sql`. Crea:
+Dopo il file `init.sql` (e prima di eventuali script successivi), nello stesso modo esegui anche `supabase/migrations/20261218000000_clienti_ruoli.sql`. Crea:
 
 - **clienti**: ogni azienda vede solo i propri dati. Le rilevazioni già presenti finiscono nel cliente "Cliente principale" (si rinomina dall'app).
 - **membri**: chi entra in un cliente e con quale ruolo. Le email di `utenti_autorizzati` diventano *responsabili* del cliente principale.
@@ -120,7 +120,7 @@ Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivi
 ## 8. Passare al vostro server privato
 
 1. Installate Supabase sul server con Docker seguendo la guida ufficiale *Self-Hosting with Docker* (minimo 4 GB di RAM).
-2. Eseguite i file di `supabase/migrations/` in ordine di nome, create gli utenti e i clienti come nelle sezioni 2 e 2bis.
+2. Eseguite lo stesso file `supabase/migrations/20261217000000_init.sql`, create gli utenti e compilate `utenti_autorizzati` come nella sezione 2.
 3. Pubblicate la funzione `analizza-foto` con il segreto `ANTHROPIC_API_KEY`.
 4. Dalla vecchia installazione: **Scarica backup completo**. Nella nuova: **Importa backup…**.
 5. Cambiate `supabaseUrl` e `supabaseAnonKey` in `web/config.js`, ripubblicate la web app e rigenerate gli installer desktop.
