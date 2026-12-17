@@ -289,7 +289,7 @@ function viewRileva() {
   const foto = el("section", { class: "panel", "aria-label": "Reparto e foto" },
     el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, repBtn("LS", "Libero servizio", "frigo con confezioni"), repBtn("TA/BT", "Banco", "banco taglio / take away")),
     el("div", { class: "row fotobtn" },
-      el("button", { class: "primary big", disabled: !!busy, onclick: () => camIn.click() }, "📷 Scatta foto"),
+      el("button", { class: "primary big", disabled: !!busy, onclick: () => navigator.mediaDevices?.getUserMedia && !camKO ? apriFotocamera(() => camIn.click()) : camIn.click() }, "📷 Scatta foto"),
       el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, "🖼 Scegli foto")),
     fileIn, camIn,
     el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione.`),
@@ -307,7 +307,7 @@ function viewRileva() {
     draft.osservazioni.length ? el("div", { style: "display:grid;gap:6px" }, el("h3", null, "Osservazioni"), el("ul", { class: "obs" }, ...draft.osservazioni.map((o, i) => el("li", null, el("span", null, o), el("button", { class: "icon danger", "aria-label": "Togli osservazione", onclick: () => { draft.osservazioni.splice(i, 1); saveDraft(); render(); } }, "✕"))))) : null) : null;
 
   const action = busy ? [el("button", { class: "primary", disabled: true }, "Analisi in corso…"), el("button", { onclick: () => busy?.abort() }, "Interrompi")]
-    : pending ? [el("button", { class: "primary", onclick: analyze }, `Analizza ${pending} foto`)]
+    : pending ? [el("button", { class: "primary", onclick: apriScelta }, `Scegli e analizza ${pending} foto`)]
     : draft.righe.length ? [el("button", { class: "primary", onclick: saveRil }, `Salva rilevazione · ${draft.righe.length} referenze`)]
     : null;
 
@@ -323,4 +323,97 @@ function viewRileva() {
     refs,
     action ? el("div", { class: "actionbar" }, ...action) : null,
   ];
+}
+
+/* ---------- fotocamera nell'app: più scatti di fila ---------- */
+let camKO = false;
+function apriFotocamera(ripiego) {
+  let stream = null, chiuso = false, scatti = 0;
+  const video = el("video", { class: "cam-v", autoplay: true, playsinline: true, muted: true });
+  video.muted = true; video.setAttribute("playsinline", "");
+  const flash = el("div", { class: "cam-flash" });
+  const conta = el("span", { class: "cam-n" }, "0 foto");
+  const ult = el("div", { class: "cam-ult" });
+  const repBtn = () => el("button", { class: "cam-rep", onclick: () => { draft.reparto = draft.reparto === "TA/BT" ? "LS" : "TA/BT"; saveDraft(); repSlot.replaceChildren(repBtn()); } }, "Reparto: " + (draft.reparto === "TA/BT" ? "Banco" : "Libero servizio"));
+  const repSlot = el("span", null, repBtn());
+  const torcia = el("button", { class: "cam-tool", hidden: true, "aria-pressed": "false", onclick: async () => {
+    const t = stream?.getVideoTracks()[0]; const on = torcia.getAttribute("aria-pressed") !== "true";
+    try { await t.applyConstraints({ advanced: [{ torch: on }] }); torcia.setAttribute("aria-pressed", String(on)); } catch {}
+  } }, "⚡ Luce");
+  const scatta = el("button", { class: "cam-shot", "aria-label": "Scatta", onclick: async () => {
+    if (!video.videoWidth) return;
+    const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext("2d").drawImage(video, 0, 0);
+    flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on");
+    navigator.vibrate?.(30);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92)); if (!blob) return;
+    scatti++;
+    const f = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
+    const url = URL.createObjectURL(f);
+    photos.push({ file: f, url, done: false, reparto: draft.reparto === "TA/BT" ? "TA/BT" : "LS", nuova: true });
+    conta.textContent = scatti === 1 ? "1 foto" : scatti + " foto";
+    ult.replaceChildren(el("img", { src: url, alt: "Ultima foto" }));
+  } });
+  const chiudi = () => {
+    if (chiuso) return; chiuso = true;
+    stream?.getTracks().forEach(t => t.stop()); box.remove(); document.body.classList.remove("cam-open");
+    document.removeEventListener("visibilitychange", vis);
+    render();
+    if (scatti) apriScelta();
+  };
+  const vis = () => { if (document.hidden) chiudi(); };
+  const box = el("div", { class: "cam", role: "dialog", "aria-modal": "true", "aria-label": "Fotocamera" },
+    video, flash,
+    el("div", { class: "cam-top" }, el("button", { class: "cam-tool", onclick: () => { scatti = 0; photos = photos.filter(p => { if (p.nuova) { URL.revokeObjectURL(p.url); return false; } return true; }); chiudi(); } }, "Annulla"), repSlot, torcia),
+    el("div", { class: "cam-bot" }, el("div", { class: "cam-l" }, ult, conta), scatta, el("button", { class: "cam-fine", onclick: chiudi }, "Fine")));
+  document.body.append(box); document.body.classList.add("cam-open");
+  document.addEventListener("visibilitychange", vis);
+  photos.forEach(p => delete p.nuova);
+  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } })
+    .then(s => {
+      if (chiuso) { s.getTracks().forEach(t => t.stop()); return; }
+      stream = s; video.srcObject = s; video.play().catch(() => {});
+      try { if (s.getVideoTracks()[0].getCapabilities?.().torch) torcia.hidden = false; } catch {}
+    })
+    .catch(e => { chiuso = true; camKO = true; box.remove(); document.body.classList.remove("cam-open"); document.removeEventListener("visibilitychange", vis);
+      toast(e?.name === "NotAllowedError" ? "Fotocamera non autorizzata: premi di nuovo Scatta foto per usare quella del telefono" : "Fotocamera non disponibile: premi di nuovo Scatta foto per usare quella del sistema");
+      ripiego?.(); });
+}
+
+/* ---------- scelta delle foto da analizzare ---------- */
+function apriScelta() {
+  const daFare = photos.filter(p => !p.done);
+  if (!daFare.length) return;
+  const sel = new Set(daFare);
+  const titolo = el("h2", null);
+  const vai = el("button", { class: "primary big" });
+  const agg = () => {
+    titolo.textContent = `${sel.size} di ${daFare.length} foto selezionate`;
+    vai.textContent = sel.size ? `Analizza ${sel.size} foto${daFare.length - sel.size ? ` · scarta ${daFare.length - sel.size}` : ""}` : `Scarta ${daFare.length} foto`;
+  };
+  const griglia = el("div", { class: "sc-g" }, ...daFare.map((p, i) => {
+    const b = el("button", { class: "sc-f", "aria-pressed": "true", "aria-label": `Foto ${i + 1}, ${p.reparto === "TA/BT" ? "banco" : "libero servizio"}` },
+      el("img", { src: p.url, alt: "" }), el("span", { class: "sc-ck", "aria-hidden": "true" }, "✓"), el("span", { class: "rp" }, p.reparto === "TA/BT" ? "Banco" : "LS"));
+    b.addEventListener("click", () => { sel.has(p) ? sel.delete(p) : sel.add(p); b.setAttribute("aria-pressed", String(sel.has(p))); agg(); });
+    return b;
+  }));
+  const chiudi = () => { box.remove(); document.body.classList.remove("cam-open"); render(); };
+  vai.addEventListener("click", () => {
+    const via = daFare.filter(p => !sel.has(p));
+    via.forEach(p => URL.revokeObjectURL(p.url));
+    photos = photos.filter(p => !via.includes(p));
+    box.remove(); document.body.classList.remove("cam-open"); render();
+    if (via.length) toast(via.length === 1 ? "1 foto scartata" : via.length + " foto scartate");
+    if (sel.size) analyze();
+  });
+  const box = el("div", { class: "scelta", role: "dialog", "aria-modal": "true", "aria-label": "Scegli le foto da analizzare" },
+    el("div", { class: "sc-top" }, titolo,
+      el("div", { class: "row" },
+        el("button", { class: "ghost", onclick: () => { daFare.forEach(p => sel.add(p)); griglia.querySelectorAll(".sc-f").forEach(b => b.setAttribute("aria-pressed", "true")); agg(); } }, "Tutte"),
+        el("button", { class: "ghost", onclick: () => { sel.clear(); griglia.querySelectorAll(".sc-f").forEach(b => b.setAttribute("aria-pressed", "false")); agg(); } }, "Nessuna"))),
+    el("p", { class: "small muted", style: "margin:0" }, "Tocca una foto per toglierla. Quelle senza spunta vengono scartate e non analizzate."),
+    griglia,
+    el("div", { class: "sc-bot" }, el("button", { onclick: chiudi }, "Indietro"), vai));
+  agg();
+  document.body.append(box); document.body.classList.add("cam-open");
 }
