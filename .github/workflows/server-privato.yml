@@ -37,6 +37,9 @@ jobs:
       - name: Installa il server privato
         run: LOCALE=1 SALTA_DIPENDENZE=1 sh server/installa.sh
 
+      - name: Stato dei servizi
+        run: docker ps --format '{{.Names}}\t{{.Status}}'; docker logs --tail 30 supabase-pooler 2>&1 || true
+
       - name: Sposta i dati
         run: SORGENTE="postgresql://postgres:postgres@127.0.0.1:54322/postgres" sh server/migra-dati.sh
 
