@@ -14,7 +14,7 @@ Tempo totale: circa 45 minuti la prima volta.
 
 ## 1. Repository GitHub privato
 
-Il codice va in un repository **privato** su GitHub (gratuito). Serve per creare gli installer Mac/Windows e per pubblicare la web app.
+Il codice è nel repository GitHub `matteo-canna/rilevazioni-scaffale`. Serve per creare gli installer Mac/Windows e per pubblicare la web app.
 
 ## 2. Progetto Supabase (gratuito)
 
@@ -48,14 +48,12 @@ La chiave resta solo sul server: l'app non la vede mai. La funzione risponde sol
 
 ## 4. Web app (iPhone e qualsiasi browser)
 
-Pubblicazione gratuita con **Cloudflare Pages**, che funziona anche con repository privati.
+La web app è pubblicata gratis con **GitHub Pages** (repository pubblico: il codice è visibile, i dati restano protetti dal login).
 
-1. [dash.cloudflare.com](https://dash.cloudflare.com) > **Workers & Pages > Create > Pages > Connect to Git** e scegli il repository.
-2. Build command: *vuoto*. Build output directory: `web`. Premi **Save and Deploy**.
-3. Otterrai un indirizzo tipo `https://rilevazioni-xyz.pages.dev`. In Supabase, **Authentication > URL Configuration**, mettilo come **Site URL** (serve per il link "password dimenticata").
-4. Sull'iPhone: apri l'indirizzo in **Safari** > tasto **Condividi** > **Aggiungi alla schermata Home**.
-
-Ogni modifica al codice pubblicata sul repository aggiorna la web app da sola.
+- Indirizzo: https://matteo-canna.github.io/rilevazioni-scaffale/
+- Ogni modifica alla cartella `web/` la ripubblica da sola (workflow **Web app**).
+- In Supabase, **Authentication > URL Configuration > Site URL** deve essere questo indirizzo (serve per il link "password dimenticata").
+- Sull'iPhone: apri l'indirizzo in **Safari** > tasto **Condividi** > **Aggiungi alla schermata Home**.
 
 ## 5. App per Mac e Windows
 
