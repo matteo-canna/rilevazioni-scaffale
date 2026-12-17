@@ -6,5 +6,5 @@ window.RILEVAZIONI_CONFIG = {
   supabaseUrl: "https://xddovmlhdnodutjqzksy.supabase.co",
   supabaseAnonKey: "sb_publishable_ajkcT0DhFPhk4m-06N6t-Q_IPj_ODdp",
   /* indirizzo pubblico della web app, usato nel link "password dimenticata" */
-  webAppUrl: ""
+  webAppUrl: "https://matteo-canna.github.io/rilevazioni-scaffale/"
 };
