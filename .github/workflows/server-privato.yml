@@ -70,4 +70,4 @@ jobs:
 
       - name: Registro dei servizi in caso di errore
         if: failure()
-        run: cd "$CARTELLA/supabase" 2>/dev/null && { docker compose ps; docker compose logs --tail 80 auth rest functions db; } || echo "Server privato non ancora installato"
+        run: cd "$CARTELLA/supabase" 2>/dev/null && { docker compose ps; docker compose logs --tail 80 auth rest functions db supavisor; } || echo "Server privato non ancora installato"

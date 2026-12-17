@@ -71,7 +71,13 @@ done
 
 # 3. avvio
 log "Avvio i servizi (la prima volta scarica qualche GB, ci vuole qualche minuto)"
-sh run.sh start
+if ! sh run.sh start; then
+  # il pooler (Supavisor) serve solo per collegamenti esterni al database: l'app non lo usa
+  for s in supabase-db supabase-auth supabase-rest supabase-edge-functions realtime-dev.supabase-realtime; do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$s" 2>/dev/null)" = "healthy" ] || die "il servizio $s non è partito: sh $PROGETTO/run.sh logs ${s#supabase-}"
+  done
+  echo "ATTENZIONE: qualche servizio accessorio non è partito (di solito il pooler). L'app funziona lo stesso; dettagli: sh $PROGETTO/run.sh status"
+fi
 
 # 4. migrazioni del database: solo quelle non ancora applicate, nell'ordine
 log "Aggiorno lo schema del database"
