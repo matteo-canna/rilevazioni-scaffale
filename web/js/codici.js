@@ -5,6 +5,25 @@
 "use strict";
 
 const Codici = (() => {
+  document.head.append(Object.assign(document.createElement("style"), { textContent: `
+.cam-bc{position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2;background:rgba(0,0,0,.75);color:#fff;border-radius:999px;padding:6px 14px;display:flex;gap:8px;align-items:center;font-size:.85rem;max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden}
+.cam-bc[hidden]{display:none}
+.cam-bc span{overflow:hidden;text-overflow:ellipsis}
+.thumbs .bc-tag{position:absolute;right:4px;bottom:4px;background:rgba(19,32,43,.78);color:#fff;font-size:.62rem;font-weight:600;padding:1px 6px;border-radius:999px}
+.bc-mirino{position:absolute;left:12%;right:12%;top:32%;height:22%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.28);pointer-events:none}
+.cam [hidden]{display:none!important}
+.cam.bc.nocam{background:#13202b}.cam.bc.nocam .bc-mirino{display:none}
+.bc-stato{margin-left:auto;font-size:.9rem;text-align:right}
+.bc-bot{position:absolute;left:0;right:0;bottom:0;display:grid;gap:10px;padding:12px max(14px,env(safe-area-inset-left,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-right,0px));background:linear-gradient(transparent,rgba(0,0,0,.7) 30%)}
+.bc-pan:empty{display:none}
+.bc-card{background:var(--surface);color:var(--fg);border-radius:14px;padding:14px;display:grid;gap:10px;max-width:520px;width:100%;justify-self:center}
+.bc-card .bc-k{font-family:var(--f-mono);font-size:.8rem;color:var(--muted);display:flex;gap:8px;align-items:center}
+.bc-card strong{font-size:1.05rem}
+.bc-card .row{justify-content:flex-end}
+.bc-card input{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.bc-manrow{display:flex;gap:8px;max-width:520px;width:100%;justify-self:center}
+.bc-man{background:rgba(255,255,255,.92);color:#13202b;border:0}
+.cam .bc-card button.cam-tool{color:var(--fg);background:var(--surface);border-color:var(--line)}` }));
   const FORMATI = ["ean_13", "ean_8", "upc_a", "upc_e"];
   let pronto = null;
 

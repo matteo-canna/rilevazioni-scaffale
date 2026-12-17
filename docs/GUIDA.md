@@ -100,6 +100,12 @@ Il codice dell'app non cambia.
 
 ---
 
+## Listino del cliente e codici a barre
+
+**Listino** (Archivio > Listino): importa l'Excel o il CSV del cliente. L'app riconosce da sola le colonne (prodotto, EAN, codice, peso, produttore, marchio, costo, costo net net, sconto promo, margine ipotetico, prezzo consigliato, IVA) e le fa controllare prima di salvare; va bene anche il file Rilevazioni con le colonne dei costi, oppure "Crea dai costi già inseriti". Il listino vale per tutte le rilevazioni: dove una riga non ha il costo scritto, margini ed Excel usano quello del listino. La pagina mostra il margine delle insegne e il prezzo dei prodotti del cliente rispetto ai concorrenti sullo stesso scaffale (€/kg), per insegna e per prodotto, con export Excel. Un prodotto del listino si riconosce dall'EAN oppure da nome in anagrafica + peso + produttore (+ marchio). L'import precedente resta salvato e si può ripristinare.
+
+**Codici a barre**: la fotocamera dell'app legge gli EAN mentre scatti (anche a raffica) e li allega alla foto; anche le foto scelte dalla galleria vengono lette. I codici letti vanno a Claude come dato sicuro e riconoscono il prodotto dall'archivio EAN o dal listino. Il pulsante "Codice a barre" apre uno scanner per aggiungere un prodotto scrivendo solo il prezzo; senza fotocamera si può scrivere il codice o usare un lettore USB. Il lettore funziona senza rete (ZXing in `web/vendor/`).
+
 ## Come è fatto (per chi mette mano al codice)
 
 | Cartella | Contenuto |

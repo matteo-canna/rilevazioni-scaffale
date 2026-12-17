@@ -311,7 +311,7 @@ function viewRileva() {
       el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, icona("galleria", "btn-ic"), "Scegli foto"),
       el("button", { class: "soft big", disabled: !!busy, onclick: () => Codici.scansionaReferenze() }, icona("codice", "btn-ic"), "Codice a barre")),
     fileIn, camIn,
-    el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione. I codici a barre inquadrati vengono letti da soli e aiutano a riconoscere il prodotto; con "Codice a barre" puoi anche scansionare i prodotti e scrivere il prezzo senza foto.`),
+    el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione. I codici a barre inquadrati si leggono da soli; con "Codice a barre" scansioni il prodotto e scrivi solo il prezzo.`),
     photos.length ? el("div", { class: "small", text: pending ? `${photos.length} foto · ${pending} da analizzare` : `${photos.length} foto analizzate` }) : null,
     photos.length ? el("div", { class: "thumbs" }, ...photos.map((p, i) => el("figure", { class: p.done ? "done" : null },
       el("img", { src: p.url, alt: "Foto " + (i + 1) + (p.done ? ", analizzata" : "") }),
@@ -402,7 +402,7 @@ function apriFotocamera(ripiego) {
   const codiceVisto = k => {
     visti.set(k, Date.now());
     const x = Codici.info(k);
-    bcBanner.replaceChildren(el("b", null, "▮▮ " + k), el("span", null, x.desc || "codice nuovo"), x.li ? el("span", { class: "pill ok" }, "Listino") : null);
+    bcBanner.replaceChildren(...[el("b", null, "▮▮ " + k), el("span", null, x.desc || "codice nuovo"), x.li ? el("span", { class: "pill ok" }, "Listino") : null].filter(Boolean));
     bcBanner.hidden = false; clearTimeout(bcT); bcT = setTimeout(() => bcBanner.hidden = true, 2500);
   };
   const repBtn = () => el("button", { class: "cam-rep", onclick: () => { const i = REPARTI.findIndex(x => x[0] === repValido(draft.reparto)); draft.reparto = REPARTI[(i + 1) % REPARTI.length][0]; saveDraft(); repSlot.replaceChildren(repBtn()); } }, "Reparto: " + repLabel(repValido(draft.reparto)));

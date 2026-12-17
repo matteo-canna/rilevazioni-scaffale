@@ -15,10 +15,11 @@ function chiaveLs(x, nome) {
   const p = nz(pulisciProd(x.produttore)), m = nz(x.marchio) === nz(x.produttore) ? "" : nz(x.marchio);
   return { e: [n, g, p, m].join("|"), l: [n, g, p].join("|") };
 }
-let lsIdx = null, lsFirma = "";
+let lsIdx = null, lsFirma = "", lsVoci = null;
 function lsIndice() {
   const firma = (listino.aggiornato || "") + "|" + (listino.voci || []).length + "|" + aliasIdx.size + "|" + tokIdx.size;
-  if (lsIdx && firma === lsFirma) return lsIdx;
+  if (lsIdx && firma === lsFirma && lsVoci === listino.voci) return lsIdx;
+  lsVoci = listino.voci;
   const ean = new Map(), esatto = new Map(), largo = new Map();
   for (const v of listino.voci || []) {
     const e = eanOf(v.ean); if (e && !ean.has(e)) ean.set(e, v);
@@ -47,7 +48,7 @@ const COSTI_LS = ["costo", "costo_netnet", "sconto_promo"];
 function segnapostoListino(r, k) {
   if (!COSTI_LS.includes(k) || num(r[k]) != null) return null;
   const li = listinoDi(r), v = li ? num(li[k]) : null; if (v == null) return null;
-  return (k === "sconto_promo" ? String(+(v * 100).toFixed(2)).replace(".", ",") : v.toFixed(2).replace(".", ",")) + " listino";
+  return k === "sconto_promo" ? String(+(v * 100).toFixed(2)).replace(".", ",") : v.toFixed(2).replace(".", ",");
 }
 function pillListino(r) {
   const li = listinoDi(r); if (!li) return null;
@@ -149,7 +150,7 @@ async function salvaListino(voci, origine, tieniPrecedente) {
   if (!caps.db) { toast("Archivio non disponibile: controlla di aver fatto l'accesso"); return false; }
   const doc = JSON.parse(JSON.stringify({ voci, aggiornato: new Date().toISOString(), origine: origine || listino.origine || null }));
   try {
-    if (tieniPrecedente && (listino.voci || []).length) await caps.db.collection("config").doc("listino-precedente").set(JSON.parse(JSON.stringify(listino)));
+    if (tieniPrecedente && (listino.voci || []).length) { const prec = JSON.parse(JSON.stringify(listino)); await caps.db.collection("config").doc("listino-precedente").set(prec); listinoPrec = prec; }
     await caps.db.collection("config").doc("listino").set(doc);
     listino = doc; lsIdx = null; diffCache?.clear?.();
     return true;
@@ -233,7 +234,7 @@ function xlsxPosizionamento(pos, periodo) {
 }
 
 /* ---------- vista Listino ---------- */
-let lsImp = null, lsQ = "", lsAperto = null, lsOrd = "pos", lsPer = lsGet("lsPer") || "12m", lsTutti = false, lsElimina = false;
+let lsImp = null, lsQ = "", lsAperto = null, lsOrd = "pos", lsPer = (() => { try { return JSON.parse(localStorage.getItem("lsPer")); } catch { return null; } })() || "12m", lsTutti = false, lsElimina = false;
 const CSS_LS = `
 .ls-map{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .ls-map select{min-height:38px;font-size:.88rem}
@@ -287,7 +288,8 @@ async function confermaImport() {
   let voci = imp.voci, msg;
   if (imp.modo === "aggiorna" && (listino.voci || []).length) { const u = unisciVoci(listino.voci, imp.voci); voci = u.voci; msg = `Listino aggiornato: ${u.agg} prodotti aggiornati, ${u.nuoviN} nuovi`; }
   else msg = `Listino importato: ${voci.length} prodotti`;
-  if (await salvaListino(voci, imp.origine, true)) { lsImp = null; toast(msg, listinoPrec || true ? { label: "Annulla", fn: ripristinaPrecedente } : null); render(); }
+  const cePrima = (listino.voci || []).length > 0;
+  if (await salvaListino(voci, imp.origine, true)) { lsImp = null; toast(msg, cePrima ? { label: "Annulla", fn: ripristinaPrecedente } : null); render(); }
 }
 async function ripristinaPrecedente() {
   if (!listinoPrec?.voci) return toast("Non c'è una versione precedente del listino");
@@ -295,14 +297,15 @@ async function ripristinaPrecedente() {
   if (await salvaListino(prec.voci, prec.origine, true)) { toast("Ripristinato il listino precedente"); render(); }
 }
 
+const puoModificareLs = () => typeof Backend.puo !== "function" || Backend.puo("salvare") !== false;
 function viewListino() {
-  const voci = listino.voci || [];
+  const voci = listino.voci || [], modifica = puoModificareLs();
   const out = [el("div", { class: "ls-h" }, el("h1", null, "Listino"),
     el("span", { class: "small muted" }, "I prezzi di cessione del cliente. Con il listino l'app calcola da sola il margine delle insegne su ogni prezzo rilevato e il posizionamento dei prodotti rispetto ai concorrenti sullo stesso scaffale."))];
   if (archiveState === "nodb") return [...out, el("div", { class: "note warn", text: "L'archivio non è disponibile: controlla di aver fatto l'accesso." })];
   if (lsImp) return [...out, pannelloImport()];
   const storico = archive.length ? vociDaStorico().length : 0;
-  const bottoni = [
+  const bottoni = !modifica ? [voci.length ? el("button", { class: "ghost", onclick: () => save(`Listino ${todayISO()}.xlsx`, xlsxListino(voci)) }, "Scarica listino Excel") : null] : [
     el("button", { class: voci.length ? "soft" : "primary", onclick: scegliFileListino }, voci.length ? "Aggiorna da Excel…" : "Importa da Excel…"),
     storico ? el("button", { class: "soft", onclick: () => { lsImp = { origine: "costi già inseriti nelle rilevazioni", voci: vociDaStorico(), righe: null, modo: voci.length ? "aggiorna" : "sostituisci" }; render(); } }, `Crea dai costi già inseriti (${storico})`) : null,
     voci.length ? el("button", { class: "ghost", onclick: () => save(`Listino ${todayISO()}.xlsx`, xlsxListino(voci)) }, "Scarica listino Excel") : el("button", { class: "ghost", onclick: () => save("Modello listino.xlsx", xlsxListino([])) }, "Scarica il modello"),
@@ -320,8 +323,8 @@ function viewListino() {
       el("span", { class: "pill " + (collegati === voci.length ? "ok" : "warn"), title: "Nome riconosciuto nell'anagrafica prodotti: serve per riconoscere il prodotto quando manca l'EAN" }, `${collegati} collegati all'anagrafica`),
       el("span", { class: "small muted" }, [agg ? "aggiornato il " + agg : null, listino.origine ? "da " + listino.origine : null].filter(Boolean).join(" · "))),
     el("div", { class: "row" }, ...bottoni.filter(Boolean),
-      listinoPrec?.voci ? el("button", { class: "ghost", onclick: ripristinaPrecedente }, "Ripristina il precedente") : null,
-      lsElimina ? el("span", { class: "row" }, el("span", { class: "small" }, "Togliere tutto il listino?"), el("button", { class: "danger", onclick: async () => { lsElimina = false; if (await salvaListino([], null, true)) { toast("Listino tolto", { label: "Annulla", fn: ripristinaPrecedente }); render(); } } }, "Sì, togli"), el("button", { onclick: () => { lsElimina = false; render(); } }, "No"))
+      modifica && listinoPrec?.voci ? el("button", { class: "ghost", onclick: ripristinaPrecedente }, "Ripristina il precedente") : null,
+      !modifica ? null : lsElimina ? el("span", { class: "row" }, el("span", { class: "small" }, "Togliere tutto il listino?"), el("button", { class: "danger", onclick: async () => { lsElimina = false; if (await salvaListino([], null, true)) { toast("Listino tolto", { label: "Annulla", fn: ripristinaPrecedente }); render(); } } }, "Sì, togli"), el("button", { onclick: () => { lsElimina = false; render(); } }, "No"))
         : el("button", { class: "ghost danger", onclick: () => { lsElimina = true; render(); } }, "Togli listino"))));
 
   const per = PERIODI.find(p => p[0] === lsPer) || PERIODI[2], rils = inPeriod(lsPer), pos = posizionamento(rils);
@@ -408,7 +411,8 @@ function corpoListino(v, g) {
         salvaVoceDopo();
       } }));
   };
-  const body = el("div", { class: "ls-body" },
+  const sola = !puoModificareLs();
+  const body = el("div", { class: "ls-body" + (sola ? " ls-ro" : "") },
     el("div", { class: "ls-ed" },
       campo("prodotto", "Nome nel listino"), campo("nome_std", "Nome in anagrafica"), campo("ean", "EAN", "ean"), campo("codice", "Codice"),
       campo("peso", "Peso (g)", "g"), campo("produttore", "Produttore"), campo("marchio", "Marchio"),
@@ -425,6 +429,7 @@ function corpoListino(v, g) {
       el("td", null, o.min ? `${prodLabel(o.min.r)} · ${fmt(o.min.kg)} €/kg` : "–"),
       el("td", { class: "num" }, el("span", { class: "pill " + idxClasse(o.idx) }, idxTesto(o.idx)))))))));
   else body.append(el("p", { class: "small muted", style: "margin:0" }, "Non ancora trovato nelle rilevazioni del periodo. Se è a scaffale, controlla che nome in anagrafica, peso e produttore coincidano con quelli delle rilevazioni, oppure aggiungi l'EAN."));
+  if (sola) { body.querySelectorAll("input").forEach(i => i.disabled = true); body.querySelectorAll(".pbtn").forEach(b => b.remove()); return body; }
   body.append(el("div", { class: "row" }, el("button", { class: "ghost danger", onclick: () => { const i = listino.voci.indexOf(v); if (i < 0) return; listino.voci.splice(i, 1); salvaVoceDopo(); render();
     toast(`"${v.nome_std || v.prodotto}" tolto dal listino`, { label: "Annulla", fn: () => { listino.voci.splice(i, 0, v); salvaVoceDopo(); render(); } }); } }, "Togli dal listino")));
   return body;

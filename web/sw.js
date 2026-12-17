@@ -1,8 +1,8 @@
 /* Service worker: tiene in memoria i file dell'app per aprirla anche senza rete.
    I dati non passano da qui: li gestisce backend.js (cache locale + sincronizzazione). */
-const VERSION = "ril-v8";
-const FILES = ["./", "index.html", "config.js", "js/avvio.js", "js/rileva.js", "js/backend.js", "manifest.webmanifest",
-  "vendor/supabase.js", "vendor/xlsx.full.min.js", "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js", "vendor/chart.umd.js",
+const VERSION = "ril-v9";
+const FILES = ["./", "index.html", "config.js", "js/avvio.js", "js/rileva.js", "js/backend.js", "js/codici.js", "js/listino.js", "manifest.webmanifest",
+  "vendor/supabase.js", "vendor/xlsx.full.min.js", "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js", "vendor/chart.umd.js", "vendor/barcode-detector.js", "vendor/zxing_reader.wasm",
   "icons/icon-192.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

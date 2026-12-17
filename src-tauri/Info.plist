@@ -7,6 +7,6 @@
   <key>NSLocationUsageDescription</key>
   <string>La posizione serve a riconoscere il punto vendita in cui fai la rilevazione.</string>
   <key>NSCameraUsageDescription</key>
-  <string>La fotocamera serve a fotografare scaffali e cartellini durante la rilevazione.</string>
+  <string>La fotocamera serve a fotografare scaffali e cartellini e a leggere i codici a barre durante la rilevazione.</string>
 </dict>
 </plist>
