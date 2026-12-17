@@ -73,8 +73,10 @@ done
 log "Avvio i servizi (la prima volta scarica qualche GB, ci vuole qualche minuto)"
 if ! sh run.sh start; then
   # il pooler (Supavisor) serve solo per collegamenti esterni al database: l'app non lo usa
-  for s in supabase-db supabase-auth supabase-rest supabase-edge-functions realtime-dev.supabase-realtime; do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$s" 2>/dev/null)" = "healthy" ] || die "il servizio $s non è partito: sh $PROGETTO/run.sh logs ${s#supabase-}"
+  for s in supabase-db supabase-auth supabase-rest supabase-edge-functions realtime-dev.supabase-realtime supabase-envoy; do
+    i=0; until [ "$(docker inspect -f '{{.State.Health.Status}}' "$s" 2>/dev/null)" = "healthy" ]; do
+      i=$((i+1)); [ $i -lt 60 ] || die "il servizio $s non è partito: sh $PROGETTO/run.sh logs ${s#supabase-}"; sleep 3
+    done
   done
   echo "ATTENZIONE: qualche servizio accessorio non è partito (di solito il pooler). L'app funziona lo stesso; dettagli: sh $PROGETTO/run.sh status"
 fi
