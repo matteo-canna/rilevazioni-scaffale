@@ -178,7 +178,8 @@ function visiteQui() {
   const k = storeKey(draft.catena, draft.luogo);
   return archive.filter(a => a.id !== draft.id && storeKey(a.catena, a.luogo) === k).sort((a, b) => (b.data || "").localeCompare(a.data || ""));
 }
-const contaRep = rows => { let ls = 0, bt = 0; for (const r of rows || []) (r.reparto === "TA/BT" ? bt++ : ls++); return { ls, bt }; };
+const contaRep = rows => { const c = { LS: 0, BT: 0, TA: 0, "TA/BT": 0 }; for (const r of rows || []) c[repNorm(r.reparto)]++; return c; };
+const repTesto = c => Object.entries(c).filter(([, n]) => n).map(([k, n]) => `${n} ${repCorto(k)}`).join(" · ");
 function boxStorico(visite) {
   const box = el("section", { class: "panel storico", "aria-labelledby": "st-h" }, el("span", { id: "st-h", class: "lbl" }, "Rilevazioni precedenti qui"));
   if (!draft.catena || !draft.luogo) { box.append(el("p", { class: "small muted", style: "margin:0" }, "Appena il punto vendita è indicato, qui vedi le visite precedenti.")); return box; }
@@ -195,7 +196,7 @@ function boxStorico(visite) {
       el("span", { class: "pill bad" }, "▲ " + d.su.length), " ", el("span", { class: "pill ok" }, "▼ " + d.giu.length), " ", el("span", { class: "pill info" }, d.promoNuove.length + " nuove promo")) : null,
     el("ul", { class: "st-list" }, ...visite.slice(0, 5).map(v => { const s = summary(v), rp = contaRep(v.righe); return el("li", null,
       el("button", { class: "linkbtn", onclick: () => { openId = v.id; location.hash = "archivio"; } }, itDate(v.data)),
-      el("span", { class: "small muted" }, ` · ${s.righe} referenze${rp.bt ? ` (${rp.ls} LS, ${rp.bt} banco)` : ""}${s.promo ? ` · ${s.promo} promo` : ""}`)); }),
+      el("span", { class: "small muted" }, ` · ${s.righe} referenze${rp.LS !== v.righe?.length ? ` (${repTesto(rp)})` : ""}${s.promo ? ` · ${s.promo} promo` : ""}`)); }),
       visite.length > 5 ? el("li", { class: "small muted" }, `…e altre ${visite.length - 5}`) : null));
   return box;
 }
@@ -209,12 +210,12 @@ function boxUltima(ult) {
   return el("section", { class: "panel", "aria-labelledby": "ult-h" },
     el("div", { class: "row" }, el("h2", { id: "ult-h" }, `Ultima rilevazione qui · ${itDate(ult.data)}`),
       el("button", { class: "ghost", style: "margin-left:auto", onclick: () => { openId = ult.id; location.hash = "archivio"; } }, "Apri nell'archivio")),
-    el("div", { class: "kpis" }, k(s.righe, `referenze (${rp.ls} LS · ${rp.bt} banco)`), k(s.promo, "in promo"), k(s.scaduti, "scaduti a scaffale", s.scaduti ? "bad" : null), k(ult.foto || "–", "foto")),
+    el("div", { class: "kpis" }, k(s.righe, `referenze (${repTesto(rp)})`), k(s.promo, "in promo"), k(s.scaduti, "scaduti a scaffale", s.scaduti ? "bad" : null), k(ult.foto || "–", "foto")),
     ult.osservazioni?.length ? el("ul", { class: "obs small" }, ...ult.osservazioni.slice(0, 5).map(o => el("li", null, o))) : null,
     el("details", { class: "tview" }, el("summary", null, `Vedi le ${righe.length} referenze`),
       el("div", { class: "tbl" }, el("table", null,
         el("thead", null, el("tr", null, el("th", null, "Reparto"), el("th", null, "Prodotto"), el("th", null, "Produttore / marchio"), el("th", { class: "num" }, "Prezzo"), el("th", { class: "num" }, "Promo"))),
-        el("tbody", null, ...righe.map(r => el("tr", null, el("td", null, r.reparto === "TA/BT" ? "Banco" : "LS"), el("td", null, [canon(r.prodotto), r.peso ? r.peso + " g" : null].filter(Boolean).join(" · ")),
+        el("tbody", null, ...righe.map(r => el("tr", null, el("td", null, repLabel(r.reparto)), el("td", null, [canon(r.prodotto), r.peso ? r.peso + " g" : null].filter(Boolean).join(" · ")),
           el("td", null, [r.produttore, r.marchio && r.marchio !== r.produttore ? r.marchio : null].filter(Boolean).join(" · ")),
           el("td", { class: "num" }, fmt(num(r.prezzo))), el("td", { class: "num" }, fmt(num(r.prezzo_promo))))))))));
 }
@@ -232,7 +233,7 @@ function confronto(ult) {
     const diff = {
       prezzo: p0 != null && p1 != null && Math.abs(p1 - p0) >= 0.005,
       promo: (q0 == null) !== (q1 == null) || (q0 != null && q1 != null && Math.abs(q1 - q0) >= 0.005),
-      reparto: (o.reparto || "LS") !== (r.reparto || "LS"),
+      reparto: !repStesso(o.reparto, r.reparto),
     };
     const tipo = diff.prezzo ? (p1 > p0 ? "su" : "giu") : diff.promo ? "promo" : diff.reparto ? "altro" : "uguale";
     out.push({ r, o, tipo, diff, d: diff.prezzo ? (p1 - p0) / p0 : null });
@@ -260,7 +261,7 @@ function boxConfronto(ult) {
     const pv = o ? [cella(prezzoS(num(o.prezzo)), diff.prezzo ? "chg" : ""), num(o.prezzo_promo) != null || diff.promo ? cella("promo " + prezzoS(num(o.prezzo_promo)), diff.promo ? "chg" : "") : null] : [cella("–", "muted")];
     const pn = [cella(prezzoS(num(r.prezzo)), diff.prezzo ? "chg " + x.tipo : x.tipo === "nuovo" ? "chg nuovo" : ""), num(r.prezzo_promo) != null || diff.promo ? cella("promo " + prezzoS(num(r.prezzo_promo)) + (r.promo_testo ? " · " + r.promo_testo : ""), diff.promo ? "chg promo" : "") : null];
     return el("div", { class: "cf-r t-" + x.tipo, role: "row" },
-      el("div", { class: "cf-p", role: "cell" }, el("span", { class: "t" }, prodLabel(r) || "Senza nome"), el("span", { class: "small muted" }, (r.reparto === "TA/BT" ? "Banco" : "Libero servizio") + (diff.reparto ? ` (prima ${o.reparto === "TA/BT" ? "banco" : "LS"})` : ""))),
+      el("div", { class: "cf-p", role: "cell" }, el("span", { class: "t" }, prodLabel(r) || "Senza nome"), el("span", { class: "small muted" }, repLabel(r.reparto) + (diff.reparto ? ` (prima ${repLabel(o.reparto).toLowerCase()})` : ""))),
       el("div", { class: "cf-c", role: "cell" }, el("span", { class: "cf-l" }, itDate(ult.data)), ...pv),
       el("div", { class: "cf-c", role: "cell" }, el("span", { class: "cf-l" }, "Oggi"), ...pn),
       el("div", { class: "cf-d", role: "cell" }, el("span", { class: "pill " + tag[0] }, tag[1])));
@@ -274,20 +275,26 @@ function boxConfronto(ult) {
 }
 
 /* ---------- pagina Rilevazione ---------- */
-function repLabel(rep) { return rep === "TA/BT" ? "Banco" : "Libero servizio"; }
+/* reparti: LS libero servizio, BT banco taglio, TA take away. "TA/BT" e' il valore unico usato nelle rilevazioni storiche. */
+const REPARTI = [["LS", "Libero servizio", "frigo con confezioni"], ["BT", "Banco taglio", "tagliato e servito al banco"], ["TA", "Take away", "confezioni pronte da banco"]];
+function repNorm(v) { const s = String(v || "LS").toUpperCase().replace(/\s/g, ""); return s === "BT" || s === "TA" || s === "LS" ? s : /TA|BT/.test(s) ? "TA/BT" : "LS"; }
+function repValido(v) { const n = repNorm(v); return n === "TA/BT" ? "BT" : n; }
+function repLabel(v) { const n = repNorm(v); return n === "TA/BT" ? "Banco taglio / take away" : REPARTI.find(x => x[0] === n)[1]; }
+function repCorto(v) { const n = repNorm(v); return n === "TA/BT" ? "BT/TA" : n; }
+function repStesso(a, b) { const x = repNorm(a), y = repNorm(b); return x === y || (x === "TA/BT" && y !== "LS") || (y === "TA/BT" && x !== "LS"); }
 function viewRileva() {
   if (!geo.provato && !draft.catena && !draft.luogo && !draft.righe.length) setTimeout(() => riconosciLuogo(false), 0);
   const visite = visiteQui(), ult = visite[0] || null;
   const fileIn = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: e => { addFiles(e.target.files); e.target.value = ""; } });
   const camIn = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: e => { addFiles(e.target.files); e.target.value = ""; } });
   const pending = photos.filter(p => !p.done).length;
-  const rep = draft.reparto === "TA/BT" ? "TA/BT" : "LS";
+  const rep = repValido(draft.reparto);
   const repBtn = (v, t, s) => el("button", { class: "rep", "aria-pressed": String(rep === v), disabled: !!busy, onclick: () => { draft.reparto = v; saveDraft(); render(); } }, el("span", { class: "t" }, t), el("span", { class: "small" }, s));
   const status = el("div", { id: "status", class: "statusbox", "aria-live": "polite" }); paintStatus(status);
   const started = draft.righe.length || photos.length;
 
   const foto = el("section", { class: "panel", "aria-label": "Reparto e foto" },
-    el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, repBtn("LS", "Libero servizio", "frigo con confezioni"), repBtn("TA/BT", "Banco", "banco taglio / take away")),
+    el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, ...REPARTI.map(([v, t, s]) => repBtn(v, t, s))),
     el("div", { class: "row fotobtn" },
       el("button", { class: "primary big", disabled: !!busy, onclick: () => navigator.mediaDevices?.getUserMedia && !camKO ? apriFotocamera(() => camIn.click()) : camIn.click() }, "📷 Scatta foto"),
       el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, "🖼 Scegli foto")),
@@ -296,7 +303,7 @@ function viewRileva() {
     photos.length ? el("div", { class: "small", text: pending ? `${photos.length} foto · ${pending} da analizzare` : `${photos.length} foto analizzate` }) : null,
     photos.length ? el("div", { class: "thumbs" }, ...photos.map((p, i) => el("figure", { class: p.done ? "done" : null },
       el("img", { src: p.url, alt: "Foto " + (i + 1) + (p.done ? ", analizzata" : "") }),
-      el("figcaption", { class: "rp" }, p.reparto === "TA/BT" ? "Banco" : "LS"),
+      el("figcaption", { class: "rp" }, repCorto(p.reparto)),
       !busy && el("button", { class: "x", "aria-label": "Togli foto " + (i + 1), onclick: () => { URL.revokeObjectURL(p.url); photos.splice(i, 1); render(); } }, "✕")))) : null,
     status);
 
@@ -334,7 +341,7 @@ function apriFotocamera(ripiego) {
   const flash = el("div", { class: "cam-flash" });
   const conta = el("span", { class: "cam-n" }, "0 foto");
   const ult = el("div", { class: "cam-ult" });
-  const repBtn = () => el("button", { class: "cam-rep", onclick: () => { draft.reparto = draft.reparto === "TA/BT" ? "LS" : "TA/BT"; saveDraft(); repSlot.replaceChildren(repBtn()); } }, "Reparto: " + (draft.reparto === "TA/BT" ? "Banco" : "Libero servizio"));
+  const repBtn = () => el("button", { class: "cam-rep", onclick: () => { const i = REPARTI.findIndex(x => x[0] === repValido(draft.reparto)); draft.reparto = REPARTI[(i + 1) % REPARTI.length][0]; saveDraft(); repSlot.replaceChildren(repBtn()); } }, "Reparto: " + repLabel(repValido(draft.reparto)));
   const repSlot = el("span", null, repBtn());
   const torcia = el("button", { class: "cam-tool", hidden: true, "aria-pressed": "false", onclick: async () => {
     const t = stream?.getVideoTracks()[0]; const on = torcia.getAttribute("aria-pressed") !== "true";
@@ -350,7 +357,7 @@ function apriFotocamera(ripiego) {
     scatti++;
     const f = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
     const url = URL.createObjectURL(f);
-    photos.push({ file: f, url, done: false, reparto: draft.reparto === "TA/BT" ? "TA/BT" : "LS", nuova: true });
+    photos.push({ file: f, url, done: false, reparto: repValido(draft.reparto), nuova: true });
     conta.textContent = scatti === 1 ? "1 foto" : scatti + " foto";
     ult.replaceChildren(el("img", { src: url, alt: "Ultima foto" }));
   } });
@@ -392,8 +399,8 @@ function apriScelta() {
     vai.textContent = sel.size ? `Analizza ${sel.size} foto${daFare.length - sel.size ? ` · scarta ${daFare.length - sel.size}` : ""}` : `Scarta ${daFare.length} foto`;
   };
   const griglia = el("div", { class: "sc-g" }, ...daFare.map((p, i) => {
-    const b = el("button", { class: "sc-f", "aria-pressed": "true", "aria-label": `Foto ${i + 1}, ${p.reparto === "TA/BT" ? "banco" : "libero servizio"}` },
-      el("img", { src: p.url, alt: "" }), el("span", { class: "sc-ck", "aria-hidden": "true" }, "✓"), el("span", { class: "rp" }, p.reparto === "TA/BT" ? "Banco" : "LS"));
+    const b = el("button", { class: "sc-f", "aria-pressed": "true", "aria-label": `Foto ${i + 1}, ${repLabel(p.reparto).toLowerCase()}` },
+      el("img", { src: p.url, alt: "" }), el("span", { class: "sc-ck", "aria-hidden": "true" }, "✓"), el("span", { class: "rp" }, repCorto(p.reparto)));
     b.addEventListener("click", () => { sel.has(p) ? sel.delete(p) : sel.add(p); b.setAttribute("aria-pressed", String(sel.has(p))); agg(); });
     return b;
   }));
