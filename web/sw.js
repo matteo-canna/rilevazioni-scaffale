@@ -3,7 +3,7 @@
 const VERSION = "ril-v8";
 const FILES = ["./", "index.html", "config.js", "js/avvio.js", "js/rileva.js", "js/backend.js", "manifest.webmanifest",
   "vendor/supabase.js", "vendor/xlsx.full.min.js", "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js", "vendor/chart.umd.js",
-  "icons/icon-192.png", "icons/apple-touch-icon.png"];
+  "icons/icon-192.png", "icons/apple-touch-icon.png", "js/utenti.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
