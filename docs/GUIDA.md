@@ -24,13 +24,42 @@ Il codice è nel repository GitHub `matteo-canna/rilevazioni-scaffale`. Serve pe
 2. **SQL Editor > New query**: incolla tutto il file `supabase/migrations/20261217000000_init.sql` e premi **Run**.
 3. **Authentication > Sign In / Providers**: disattiva **Allow new users to sign up**. Così nessuno può registrarsi da solo.
 4. **Authentication > Users > Add user > Create new user**: crea l'utente del cliente (email + password, spunta *Auto Confirm User*). Se vuoi entrare anche tu, crea anche il tuo.
-5. Di nuovo nel **SQL Editor**, autorizza quelle email (solo queste potranno leggere e scrivere i dati):
+5. Di nuovo nel **SQL Editor**, autorizza quelle email (diventeranno i responsabili del primo cliente con la sezione 2bis):
    ```sql
    insert into utenti_autorizzati (email, nome) values
      ('email-del-cliente@esempio.it', 'Cliente'),
      ('tua-email@esempio.it', 'Matteo');
    ```
 6. **Project Settings > API**: copia **Project URL** e la chiave **anon / publishable**. Vanno in `web/config.js`. Non sono segrete: i dati sono protetti dal login e dalle regole del database.
+
+### 2bis. Clienti, utenti e ruoli
+
+Dopo il file `init.sql`, nello stesso modo esegui anche `supabase/migrations/20261218000000_clienti_ruoli.sql`. Crea:
+
+- **clienti**: ogni azienda vede solo i propri dati. Le rilevazioni già presenti finiscono nel cliente "Cliente principale" (si rinomina dall'app).
+- **membri**: chi entra in un cliente e con quale ruolo. Le email di `utenti_autorizzati` diventano *responsabili* del cliente principale.
+- **amministratori**: chi gestisce tutta la piattaforma (crea clienti ed entra in tutti). Aggiungiti così:
+  ```sql
+  insert into amministratori (email) values ('tua-email@esempio.it');
+  ```
+
+| Ruolo | Cosa può fare |
+|---|---|
+| Responsabile | Tutto: rilevazioni, eliminazioni, importazione backup, utenti del suo cliente, nome del cliente |
+| Rilevatore | Fa e modifica rilevazioni, anagrafica prodotti, punti vendita e EAN; non elimina e non gestisce utenti |
+| Sola lettura | Consulta archivio, analisi ed esporta Excel/PDF; non modifica nulla e non usa l'analisi foto |
+| Amministratore | Come un responsabile in tutti i clienti, più la creazione di nuovi clienti |
+
+Le regole valgono sul server (RLS), non solo nell'app: anche chi provasse a chiamare il database a mano vede solo il suo cliente.
+
+**Funzione per creare gli account dall'app.** In **Edge Functions > Deploy a new function > Via editor** crea `crea-accesso` con il contenuto di `supabase/functions/crea-accesso/index.ts`. Non servono segreti: usa quelli che Supabase mette già a disposizione. Da quel momento un responsabile, in **Impostazioni > Utenti > Aggiungi utente**, inserisce email, nome e ruolo e sceglie il primo accesso:
+
+- **Password temporanea** (consigliato): l'app mostra una password da comunicare alla persona, che poi la cambia da *Impostazioni > Password*. Funziona sempre.
+- **Email di invito**: Supabase manda il link per scegliere la password. Il servizio email incluso in Supabase scrive solo agli indirizzi del tuo team Supabase, quindi per i clienti serve prima un SMTP vostro (**Authentication > Emails > SMTP Settings**, ad esempio Brevo o Resend gratuiti).
+
+Se la persona ha già un account (per esempio lavora per due clienti) non viene toccato: entra con la sua password e trova il nuovo cliente nel menu *Impostazioni > Cliente*.
+
+Senza la funzione l'utente viene comunque aggiunto all'elenco: l'account si crea a mano da **Authentication > Users > Add user**.
 
 ## 3. Claude API per l'analisi delle foto
 
@@ -91,7 +120,7 @@ Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivi
 ## 8. Passare al vostro server privato
 
 1. Installate Supabase sul server con Docker seguendo la guida ufficiale *Self-Hosting with Docker* (minimo 4 GB di RAM).
-2. Eseguite lo stesso file `supabase/migrations/20261217000000_init.sql`, create gli utenti e compilate `utenti_autorizzati` come nella sezione 2.
+2. Eseguite i file di `supabase/migrations/` in ordine di nome, create gli utenti e i clienti come nelle sezioni 2 e 2bis.
 3. Pubblicate la funzione `analizza-foto` con il segreto `ANTHROPIC_API_KEY`.
 4. Dalla vecchia installazione: **Scarica backup completo**. Nella nuova: **Importa backup…**.
 5. Cambiate `supabaseUrl` e `supabaseAnonKey` in `web/config.js`, ripubblicate la web app e rigenerate gli installer desktop.
@@ -106,8 +135,10 @@ Il codice dell'app non cambia.
 |---|---|
 | `web/` | L'app: `index.html` (interfaccia, uguale al prototipo), `js/backend.js` (login, sincronizzazione, cache offline, analisi foto, download), `config.js`, PWA (`manifest.webmanifest`, `sw.js`), librerie in `vendor/` |
 | `src-tauri/` | Involucro desktop Tauri 2: apre `web/` in una finestra nativa e salva Excel/PDF con la finestra "Salva con nome" |
-| `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`) con accesso solo agli utenti autorizzati |
-| `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API |
+| `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`), una riga per cliente; `clienti`, `membri` e `amministratori` con le regole dei ruoli |
+| `supabase/tests/` | Test pgTAP dei ruoli e della separazione tra clienti (`npx supabase test db`) |
+| `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API (solo responsabili e rilevatori) |
+| `supabase/functions/crea-accesso/` | Funzione server che crea l'account di un utente aggiunto da un responsabile |
 | `.github/workflows/` | Build installer Mac/Windows e controllo anti-pausa |
 
 Senza rete l'app mostra i dati salvati sul dispositivo e mette in coda le modifiche ("N modifiche in attesa di rete"), che partono appena torna la connessione. L'analisi delle foto invece richiede la rete.

@@ -102,7 +102,7 @@
   let legacy = false;
   const RUOLI = { amministratore: "Amministratore", responsabile: "Responsabile", rilevatore: "Rilevatore", lettura: "Sola lettura" };
   function scegli() {
-    const id = lsGet(SCELTO);
+    const id = lsGet(SCELTO) || attuale?.id; // mai cambiare cliente di nascosto mentre si lavora
     attuale = clienti.find(c => c.id === id) || clienti[0] || null;
   }
   scegli(); // senza rete vale l'ultimo elenco salvato
@@ -141,6 +141,7 @@
   }
   function entra() {
     // senza rete si entra comunque con i dati in cache
+    if (attuale) lsSet(SCELTO, attuale.id);
     gate(null);
     if (!started) { started = true; resolveReady(true); }
   }
@@ -388,7 +389,7 @@
   };
   function cambiaCliente(id) {
     if (!clienti.some(c => c.id === id) || id === cid()) return;
-    lsSet(SCELTO, id); location.reload();
+    lsSet(SCELTO, id); history.replaceState(null, "", location.pathname + location.search); location.reload();
   }
 
   window.Backend = {

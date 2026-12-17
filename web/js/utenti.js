@@ -67,7 +67,7 @@ function pannelloUtenti() {
               try { await Backend.gestione.rimuovi(m.email); rimuoviChi = null; toast("Accesso tolto"); caricaMembri(); }
               catch (e) { rimuoviChi = null; toast(e?.code === "ultimo_responsabile" ? "Serve almeno un responsabile: nominane un altro prima" : "Non riuscito: serve la connessione"); render(); } } }, "Sì, togli"),
             el("button", { onclick: () => { rimuoviChi = null; render(); } }, "No"))
-        : el("span", { class: "row", style: "margin-left:auto" },
+        : el("span", { class: "ut-az" },
             el("label", { class: "vh", for: "r-" + m.email }, "Ruolo di " + m.email),
             selRuolo(m.ruolo, async e => {
               try { await Backend.gestione.cambiaRuolo(m.email, e.target.value); toast("Ruolo aggiornato"); if (m.email === io) setTimeout(() => location.reload(), 600); else caricaMembri(); }
