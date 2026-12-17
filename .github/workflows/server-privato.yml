@@ -21,10 +21,10 @@ jobs:
   prova:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      CARTELLA: ${{ runner.temp }}/rilevazioni
     steps:
       - uses: actions/checkout@v4
+      - name: Cartella di installazione
+        run: echo "CARTELLA=$RUNNER_TEMP/rilevazioni" >> "$GITHUB_ENV"
       - uses: supabase/setup-cli@v1
         with:
           version: latest
