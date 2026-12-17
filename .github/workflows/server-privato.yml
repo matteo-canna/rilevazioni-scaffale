@@ -27,7 +27,7 @@ jobs:
         run: echo "CARTELLA=$RUNNER_TEMP/rilevazioni" >> "$GITHUB_ENV"
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
 
       - name: Vecchio server con dati di prova
         run: |
@@ -70,5 +70,4 @@ jobs:
 
       - name: Registro dei servizi in caso di errore
         if: failure()
-        working-directory: ${{ env.CARTELLA }}/supabase
-        run: docker compose ps; docker compose logs --tail 80 auth rest functions db
+        run: cd "$CARTELLA/supabase" 2>/dev/null && { docker compose ps; docker compose logs --tail 80 auth rest functions db; } || echo "Server privato non ancora installato"
