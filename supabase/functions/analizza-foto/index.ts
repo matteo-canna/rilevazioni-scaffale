@@ -38,7 +38,8 @@ function leggiJson(testo: string): unknown {
   throw new Error("json");
 }
 
-const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+const CHIAVE = Deno.env.get("ANTHROPIC_API_KEY");
+const anthropic = CHIAVE ? new Anthropic({ apiKey: CHIAVE }) : null;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -48,6 +49,8 @@ Deno.serve(async (req) => {
   if (!auth.startsWith("Bearer ") || !(await autorizzato(auth))) {
     return errore(403, "not_granted", "Utente non autorizzato");
   }
+
+  if (!anthropic) return errore(503, "not_configured", "Analisi foto non ancora attivata");
 
   let body: { prompt?: unknown; immagini?: { tipo?: unknown; dati?: unknown }[] };
   try { body = await req.json(); } catch { return errore(400, "image_rejected", "Richiesta non leggibile"); }

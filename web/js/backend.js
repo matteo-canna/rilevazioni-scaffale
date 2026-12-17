@@ -279,7 +279,7 @@
         });
       } catch (e) { throw err(e?.name === "AbortError" ? "cancelled" : "unavailable"); }
       let out = null; try { out = await r.json(); } catch {}
-      if (!r.ok) throw err(out?.codice || (r.status === 401 || r.status === 403 ? "not_granted" : r.status === 429 ? "rate_limited" : r.status === 413 ? "image_rejected" : r.status === 504 || r.status === 546 ? "timeout" : "unavailable"), out?.messaggio);
+      if (!r.ok) throw err(out?.codice || (r.status === 401 || r.status === 403 ? "not_granted" : r.status === 429 ? "rate_limited" : r.status === 413 ? "image_rejected" : r.status === 504 || r.status === 546 ? "timeout" : r.status === 404 ? "not_configured" : "unavailable"), out?.messaggio);
       return out?.risultato ?? null;
     },
   };
