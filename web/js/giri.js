@@ -197,10 +197,35 @@ function editorGiro(list) {
 }
 
 /* ---------- pannello Email automatiche (Impostazioni) ---------- */
+/* chiama la funzione server con il login in corso (sessione salvata da backend.js con la chiave "ril-auth") */
 async function chiamaAutomatismi(body) {
-  if (!Backend.funzione) throw new Error("non disponibile");
+  const cfg = window.RILEVAZIONI_CONFIG || {};
+  let token = null; try { token = JSON.parse(localStorage.getItem("ril-auth"))?.access_token; } catch {}
+  if (!token) throw new Error("Accesso scaduto: esci e rientra");
   const cliente = typeof Backend.cliente === "function" ? Backend.cliente() : null;
-  return Backend.funzione("automatismi", { ...body, cliente_id: cliente?.id ?? cliente ?? null });
+  let r;
+  try {
+    r = await fetch(cfg.supabaseUrl.replace(/\/$/, "") + "/functions/v1/automatismi", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: cfg.supabaseAnonKey },
+      body: JSON.stringify({ ...body, cliente_id: cliente?.id ?? null }),
+    });
+  } catch { throw new Error("Serve la connessione"); }
+  let out = null; try { out = await r.json(); } catch {}
+  if (!r.ok) throw new Error(out?.messaggio || (r.status === 404 ? "Funzione non ancora attiva sul server" : "Servizio non disponibile"));
+  return out;
+}
+
+/* i pannelli si aggiungono alle pagine dell'app senza modificarle */
+{
+  const vNeg = viewNegozi, vAcc = viewAccount;
+  viewNegozi = function () {
+    const out = vNeg();
+    if (archiveState === "nodb") return out;
+    const i = out.findIndex(n => n?.getAttribute?.("aria-labelledby") === "cal-h");
+    out.splice(i < 0 ? out.length : i, 0, pannelloGiri(storeList()));
+    return out;
+  };
+  viewAccount = function () { return [...vAcc(), pannelloEmail()]; };
 }
 function pannelloEmail() {
   const s = { ...AUTO_DEF, ...(automatismi || {}) };

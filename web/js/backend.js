@@ -287,23 +287,6 @@
     },
   };
 
-  /* ---------------- altre funzioni server (es. "automatismi": email automatiche) ---------------- */
-  async function funzione(nome, body) {
-    const { data } = await sb.auth.getSession();
-    if (!data.session) throw err("not_granted", "Accesso richiesto");
-    let r;
-    try {
-      r = await fetch(cfg.supabaseUrl.replace(/\/$/, "") + "/functions/v1/" + nome, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token, apikey: cfg.supabaseAnonKey },
-        body: JSON.stringify(body || {}),
-      });
-    } catch { throw err("unavailable", "Serve la connessione"); }
-    let out = null; try { out = await r.json(); } catch {}
-    if (!r.ok) throw err(r.status === 404 ? "not_configured" : "unavailable", out?.messaggio || "Servizio non disponibile");
-    return out;
-  }
-
   /* ---------------- download ---------------- */
   const downloads = {
     async save({ filename, data }) {
@@ -330,7 +313,7 @@
   window.Backend = {
     ready, configured, isTauri,
     use: name => ({ db, sample, downloads })[name] || null,
-    user, logout, updateProfile, changePassword, exportAll, importAll, funzione,
+    user, logout, updateProfile, changePassword, exportAll, importAll,
     server: () => cfg.supabaseUrl,
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

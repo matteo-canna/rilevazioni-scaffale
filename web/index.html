@@ -456,6 +456,7 @@ details.ult-c[open]>summary::after,details.dop[open]>summary::after{content:"Nas
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/giri.js" defer></script>
 <script src="js/rileva.js"></script>
 <script>
 "use strict";
@@ -1493,7 +1494,6 @@ function viewNegozi() {
       el("span", { class: "it-main" }, el("span", { class: "t" }, `${s.catena} · ${s.luogo}`), el("span", { class: "small muted" }, s.ultima ? "Ultima visita " + itDate(s.ultima) : "Mai visitato")),
       el("span", { class: "r" }, el("span", { class: "pill " + t.c, text: t.t }), el("button", { class: "soft", onclick: () => startAt(s) }, "Inizia"))); }))
       : el("p", { class: "small muted", style: "margin:0" }, (negozi.voci || []).some(c => c.ogni || c.prossima) ? "Nessun punto vendita da rilevare questa settimana." : "Nessun promemoria ancora: scegli una frequenza o una data di prossima visita nell'elenco qui sotto.")));
-  if (typeof pannelloGiri === "function") out.push(pannelloGiri(list));
   out.push(calendar(list));
   const words = negQ.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = list.filter(s => words.every(w => (s.catena + " " + s.luogo).toLowerCase().includes(w)));
@@ -1649,6 +1649,5 @@ render();
 subscribeArchive();
 subscribeConfig();
 </script>
-<script src="js/giri.js"></script>
 </body>
 </html>
