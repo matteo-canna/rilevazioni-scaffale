@@ -124,6 +124,8 @@
     await sb.auth.signOut();
   }
   async function user() { const { data } = await sb.auth.getSession(); return data.session?.user || null; }
+  async function updateProfile(dati) { const { data, error } = await sb.auth.updateUser({ data: dati }); if (error) throw error; return data.user; }
+  async function changePassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; }
 
   /* ---------------- database: collezioni sincronizzate ---------------- */
   const cols = new Map();      // nome -> { docs: Map(id -> dati), listeners: Set, live: bool }
@@ -311,7 +313,7 @@
   window.Backend = {
     ready, configured, isTauri,
     use: name => ({ db, sample, downloads })[name] || null,
-    user, logout, exportAll, importAll,
+    user, logout, updateProfile, changePassword, exportAll, importAll,
     server: () => cfg.supabaseUrl,
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

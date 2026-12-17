@@ -417,3 +417,78 @@ function apriScelta() {
   agg();
   document.body.append(box); document.body.classList.add("cam-open");
 }
+
+/* ---------- Impostazioni (pulsante in alto a destra) ---------- */
+try { const t = localStorage.getItem("ril-tema"); if (t) document.documentElement.dataset.theme = t; } catch {}
+let profilo = null, pwAperta = false, esciConferma = false;
+function viewAccount() {
+  if (profilo === null) { profilo = false; Backend.user().then(u => { profilo = u || { email: "" }; render(); }).catch(() => {}); }
+  const u = profilo || {}, nome = u.user_metadata?.nome || "";
+  const iniz = (nome || u.email || "?").trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+  const nomeIn = el("input", { id: "acc-nome", value: nome, placeholder: "Come ti chiami", autocomplete: "name" });
+
+  const prof = el("section", { class: "panel", "aria-labelledby": "pr-h" },
+    el("h2", { id: "pr-h" }, "Profilo"),
+    el("div", { class: "prof" }, el("span", { class: "avatar", "aria-hidden": "true" }, iniz || "?"),
+      el("div", { style: "display:grid;gap:2px;min-width:0" }, el("strong", null, nome || "Nome non impostato"), el("span", { class: "small muted", style: "overflow-wrap:anywhere" }, u.email || "…"))),
+    el("label", { class: "f" }, "Nome", nomeIn),
+    el("div", { class: "row end" }, el("button", { class: "primary", onclick: async () => {
+      try { profilo = await Backend.updateProfile({ nome: tidy(nomeIn.value) }); toast("Profilo aggiornato"); render(); }
+      catch { toast("Profilo non salvato: serve la connessione"); } } }, "Salva nome")));
+
+  const p1 = el("input", { type: "password", autocomplete: "new-password", minlength: 8 }), p2 = el("input", { type: "password", autocomplete: "new-password" });
+  const pw = el("section", { class: "panel", "aria-labelledby": "pw-h" },
+    el("div", { class: "row" }, el("h2", { id: "pw-h" }, "Password"),
+      !pwAperta ? el("button", { class: "soft", style: "margin-left:auto", onclick: () => { pwAperta = true; render(); } }, "Cambia password") : null),
+    pwAperta ? el("div", { style: "display:grid;gap:10px" },
+      el("label", { class: "f" }, "Nuova password (almeno 8 caratteri)", p1), el("label", { class: "f" }, "Ripeti la nuova password", p2),
+      el("div", { class: "row end" }, el("button", { onclick: () => { pwAperta = false; render(); } }, "Annulla"),
+        el("button", { class: "primary", onclick: async () => {
+          if (p1.value.length < 8) return toast("La password deve avere almeno 8 caratteri");
+          if (p1.value !== p2.value) return toast("Le due password non coincidono");
+          try { await Backend.changePassword(p1.value); pwAperta = false; toast("Password cambiata"); render(); }
+          catch (e) { toast(/same|different/i.test(e?.message || "") ? "La nuova password deve essere diversa da quella attuale" : "Password non cambiata: riprova con la connessione attiva"); } } }, "Salva password")))
+      : el("p", { class: "small muted", style: "margin:0" }, "Se l'hai dimenticata: esci e usa \"Password dimenticata\" nella schermata di accesso."));
+
+  const conto = el("section", { class: "panel", "aria-labelledby": "ac-h" },
+    el("h2", { id: "ac-h" }, "Account"),
+    el("p", { class: "small muted", style: "margin:0" }, "Per entrare con un altro account esci da questo: si apre la schermata di accesso. I dati restano sul server; su questo dispositivo vengono tolti quelli salvati per l'uso senza rete."),
+    esciConferma
+      ? el("div", { class: "row" }, el("span", { class: "small" }, (draft.righe.length || photos.length) ? "Hai una rilevazione non salvata su questo dispositivo: uscendo resta qui, ma non verrà salvata finché non rientri. Uscire?" : "Uscire da questo account?"),
+          el("button", { class: "danger", onclick: () => Backend.logout() }, "Sì, esci"), el("button", { onclick: () => { esciConferma = false; render(); } }, "No"))
+      : el("div", { class: "row" }, el("button", { class: "soft", onclick: () => { esciConferma = true; render(); } }, "Cambia account"), el("button", { class: "ghost danger", onclick: () => { esciConferma = true; render(); } }, "Esci")));
+
+  const tema = document.documentElement.dataset.theme || "";
+  const aspetto = el("section", { class: "panel", "aria-labelledby": "as-h" },
+    el("h2", { id: "as-h" }, "Aspetto"),
+    seg([["", "Automatico"], ["light", "Chiaro"], ["dark", "Scuro"]], tema, v => {
+      if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+      try { v ? localStorage.setItem("ril-tema", v) : localStorage.removeItem("ril-tema"); } catch {}
+      render(); }, "Tema"));
+
+  const file = el("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: async e => {
+    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    let docs; try { docs = JSON.parse(await f.text()); } catch { return toast("File non valido: serve un backup .json di questa app"); }
+    if (!Array.isArray(docs) || !docs.length) return toast("Il file non contiene documenti");
+    try { const n = await Backend.importAll(docs); toast(`Importati ${n} documenti`); } catch { toast("Importazione non riuscita: controlla la connessione e riprova"); }
+  } });
+  const dati = el("section", { class: "panel", "aria-labelledby": "dt-h" },
+    el("h2", { id: "dt-h" }, "Dati e backup"),
+    el("p", { class: "small muted", style: "margin:0" }, `${archive.length} rilevazioni sul server ${new URL(Backend.server()).host}, sincronizzate tra computer e telefono. Il backup contiene rilevazioni, anagrafica prodotti, punti vendita e codici EAN.`),
+    el("div", { class: "row" },
+      el("button", { class: "soft", onclick: async () => {
+        try { const docs = await Backend.exportAll(); await caps.downloads.save({ filename: `backup-rilevazioni-${todayISO()}.json`, data: new Blob([JSON.stringify(docs)], { type: "application/json" }) }); }
+        catch { toast("Backup non riuscito: serve la connessione"); } } }, "Scarica backup completo"),
+      el("button", { class: "soft", onclick: () => file.click() }, "Importa backup…"), file));
+
+  const pubbl = infoVersione.data ? new Date(infoVersione.data).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+  const app = el("section", { class: "panel", "aria-labelledby": "ap-h" },
+    el("h2", { id: "ap-h" }, "App"),
+    el("p", { class: "small", style: "margin:0" }, `Versione ${infoVersione.version || "…"}${pubbl ? `, pubblicata il ${pubbl}` : ""}. ${window.__TAURI__ ? "App per computer" : "Web app"}: gli aggiornamenti si installano da soli all'apertura.`),
+    el("div", { class: "row" }, el("button", { class: "soft", onclick: () => { toast("Controllo gli aggiornamenti…"); setTimeout(() => location.reload(), 300); } }, "Controlla aggiornamenti")));
+
+  return [
+    el("h1", null, "Impostazioni"),
+    el("div", { class: "acc-grid" }, el("div", { style: "display:grid;gap:20px" }, prof, pw, conto), el("div", { style: "display:grid;gap:20px" }, aspetto, dati, app)),
+  ];
+}

@@ -333,6 +333,14 @@ button.rep[aria-pressed="true"] .small{color:var(--accent)}
 .cf-v.chg.promo,.cf-v.chg.nuovo{background:var(--accent-soft);color:var(--accent)}
 .cf-r.t-su{box-shadow:inset 4px 0 0 var(--bad)}.cf-r.t-giu{box-shadow:inset 4px 0 0 var(--ok)}.cf-r.t-promo,.cf-r.t-nuovo{box-shadow:inset 4px 0 0 var(--accent)}.cf-r.t-altro{box-shadow:inset 4px 0 0 var(--warn)}
 .cf-r.t-uguale{color:var(--muted)}
+.gear{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:10px;color:var(--fg);flex:none}
+.gear:hover,.gear[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+.gear svg{width:22px;height:22px}
+.panel>.seg{justify-self:start}
+.prof{display:flex;align-items:center;gap:14px}
+.avatar{width:56px;height:56px;border-radius:999px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:1.4rem;flex:none}
+.acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+@media (max-width:760px){.acc-grid{grid-template-columns:1fr;gap:12px}}
 .arcnav{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:-4px;scrollbar-width:none}
 .arcnav a{flex:none;text-decoration:none;color:var(--muted);font-weight:600;padding:10px 14px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .arcnav a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
@@ -401,6 +409,7 @@ body.cam-open{overflow:hidden}
   <a class="brand" href="#home"><i></i>Rilevazioni Scaffale</a>
   <a class="back" id="back" href="#home" hidden>‹ Home</a>
   <span class="ver mono" id="ver" aria-label="Versione dell'app"></span>
+  <a class="gear" id="gear" href="#account" aria-label="Impostazioni" title="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
 </div></header>
 
 <main id="main"></main>
@@ -725,7 +734,7 @@ mq.addEventListener?.("change", () => render());
 let missing = false;        // evidenzia catena/luogo mancanti
 let confirmReset = false;
 
-const VIEWS = ["home", "rileva", "archivio", "analisi", "negozi", "impostazioni"];
+const VIEWS = ["home", "rileva", "account", "archivio", "analisi", "negozi", "impostazioni"];
 function view() { const h = location.hash.slice(1); return h === "prezzi" ? "analisi" : h === "nuova" ? "rileva" : VIEWS.includes(h) ? h : "home"; }
 function render() {
   const v = view();
@@ -734,7 +743,8 @@ function render() {
   const m = $("#main"); m.replaceChildren();
   const back = $("#back"); if (back) back.hidden = v === "home";
   document.body.dataset.view = v;
-  const parts = { home: viewHome, rileva: viewRileva, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
+  const gear = $("#gear"); if (gear) { if (v === "account") gear.setAttribute("aria-current", "page"); else gear.removeAttribute("aria-current"); }
+  const parts = { home: viewHome, rileva: viewRileva, account: viewAccount, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
   const nd = archive.length ? dueList().length : 0, bd = $("#due-badge"); if (bd) { bd.hidden = !nd; bd.textContent = nd; bd.setAttribute("aria-label", nd + " da rilevare"); }
   const arcV = ["archivio", "analisi", "negozi", "impostazioni"];
   if (arcV.includes(v) && !(v === "archivio" && openId)) m.append(navArchivio(v));
@@ -1464,7 +1474,7 @@ function viewImpostazioni() {
   const search = el("input", { id: "prodq", type: "search", placeholder: "Cerca un nome o un'eccezione…", "aria-label": "Cerca in anagrafica", value: prodQ,
     oninput: e => { prodQ = e.target.value; clearTimeout(viewImpostazioni.t); viewImpostazioni.t = setTimeout(() => { render(); const i = $("#prodq"); i.focus(); i.setSelectionRange(prodQ.length, prodQ.length); }, 250); } });
   const nEcc = voci.reduce((s, v) => s + (v.alias || []).length, 0);
-  const out = [el("div", { style: "display:grid;gap:4px" }, el("h1", null, "Prodotti e account"), el("span", { class: "small muted" }, "Anagrafica prodotti condivisa: vale per tutte le rilevazioni, su PC e telefono."))];
+  const out = [el("div", { style: "display:grid;gap:4px" }, el("h1", null, "Prodotti"), el("span", { class: "small muted" }, "Anagrafica prodotti condivisa: vale per tutte le rilevazioni, su PC e telefono."))];
   if (unmapped.length) out.push(el("section", { class: "panel" }, el("h2", null, `Nomi da sistemare (${unmapped.length})`),
     el("p", { class: "small muted", style: "margin:0" }, "Compaiono nelle rilevazioni ma non sono in anagrafica. Aggiungili come nuovi oppure collegali a un nome standard: diventano un'eccezione."),
     el("div", { class: "list" }, ...unmapped.slice(0, 50).map(n => el("div", { class: "item static" }, el("span", { class: "t" }, n),
@@ -1477,7 +1487,6 @@ function viewImpostazioni() {
     el("div", { class: "row" }, search, tidy(prodQ) && !findStd(prodQ) ? el("button", { class: "soft", onclick: () => { const n = tidy(prodQ); nomi.voci.push({ nome: n, alias: [] }); prodOpen = n; prodQ = ""; saveNomi(); render(); } }, `+ Aggiungi "${tidy(prodQ)}"`) : null),
     el("div", { class: "plist" }, ...shown.slice(0, 200).map(v => prodRow(v, use, voci))),
     shown.length > 200 ? el("div", { class: "small muted" }, `Mostrati 200 nomi su ${shown.length}: affina la ricerca.`) : null));
-  out.push(accountPanel());
   return out;
 }
 

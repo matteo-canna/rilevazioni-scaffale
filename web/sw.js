@@ -1,6 +1,6 @@
 /* Service worker: tiene in memoria i file dell'app per aprirla anche senza rete.
    I dati non passano da qui: li gestisce backend.js (cache locale + sincronizzazione). */
-const VERSION = "ril-v5";
+const VERSION = "ril-v6";
 const FILES = ["./", "index.html", "config.js", "js/avvio.js", "js/rileva.js", "js/backend.js", "manifest.webmanifest",
   "vendor/supabase.js", "vendor/xlsx.full.min.js", "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js", "vendor/chart.umd.js",
   "icons/icon-192.png", "icons/apple-touch-icon.png"];
