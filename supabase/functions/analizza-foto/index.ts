@@ -38,6 +38,21 @@ function leggiJson(testo: string): unknown {
   throw new Error("json");
 }
 
+// Registro errori: gli errori inattesi finiscono nella tabella public.errori (vedi migrazione errori),
+// la stessa dell'app. Usa la chiave di servizio che Supabase passa da sola alle funzioni.
+async function registraErrore(messaggio: string, dettagli: Record<string, unknown> = {}) {
+  const url = Deno.env.get("SUPABASE_URL"), chiave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  console.error(messaggio, dettagli);
+  if (!url || !chiave) return;
+  try {
+    await fetch(`${url}/rest/v1/errori`, {
+      method: "POST",
+      headers: { apikey: chiave, Authorization: `Bearer ${chiave}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ origine: "server", tipo: "analizza-foto", messaggio: messaggio.slice(0, 1000), dettagli: { ...dettagli, modello: MODELLO } }),
+    });
+  } catch { /* il registro non deve mai bloccare la risposta */ }
+}
+
 const CHIAVE = Deno.env.get("ANTHROPIC_API_KEY");
 const anthropic = CHIAVE ? new Anthropic({ apiKey: CHIAVE }) : null;
 
@@ -91,25 +106,32 @@ Deno.serve(async (req) => {
     if (msg.stop_reason === "max_tokens") return errore(422, "invalid_json", "Risposta troppo lunga: usa meno foto per volta");
     const testo = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
     let risultato: unknown;
-    try { risultato = leggiJson(testo); } catch { return errore(422, "invalid_json", "Risposta non leggibile"); }
+    try { risultato = leggiJson(testo); } catch {
+      await registraErrore("Risposta di Claude non leggibile come JSON", { inizio: testo.slice(0, 300), foto: immagini.length });
+      return errore(422, "invalid_json", "Risposta non leggibile");
+    }
     return risposta(200, { risultato, uso: msg.usage, modello: msg.model });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return errore(429, "rate_limited", "Limite di utilizzo raggiunto");
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      await registraErrore("Chiave Claude API non valida o senza permessi", { stato: e.status });
       return errore(502, "no_credit", "Chiave Claude API non valida");
     }
     if (e instanceof Anthropic.BadRequestError) {
       const m = String(e.message || "");
-      if (/credit|billing|balance/i.test(m)) return errore(502, "no_credit", "Credito Claude API esaurito");
+      if (/credit|billing|balance/i.test(m)) {
+        await registraErrore("Credito Claude API esaurito", { dettaglio: m.slice(0, 300) });
+        return errore(502, "no_credit", "Credito Claude API esaurito");
+      }
       if (/image/i.test(m)) return errore(400, "image_rejected", "Una foto non è stata accettata");
-      console.error("BadRequest", m);
+      await registraErrore("Richiesta rifiutata dalla Claude API", { dettaglio: m.slice(0, 500) });
       return errore(400, "unavailable", "Richiesta non accettata");
     }
     if (e instanceof Anthropic.APIError) {
-      console.error("API", e.status, e.message);
+      if (e.status !== 529) await registraErrore("Errore della Claude API", { stato: e.status, dettaglio: String(e.message).slice(0, 500) });
       return errore(e.status === 529 ? 429 : 502, e.status === 529 ? "rate_limited" : "unavailable", "Servizio di analisi non disponibile");
     }
-    console.error(e);
+    await registraErrore("Errore interno della funzione analizza-foto", { dettaglio: String((e as Error)?.stack || e).slice(0, 2000) });
     return errore(500, "unavailable", "Errore interno");
   }
 });
