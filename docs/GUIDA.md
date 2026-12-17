@@ -57,15 +57,24 @@ La web app è pubblicata gratis con **GitHub Pages** (repository pubblico: il co
 
 ## 5. App per Mac e Windows
 
-1. Nel repository GitHub: **Actions > Desktop > Run workflow**.
-2. Dopo circa 15 minuti, in **Releases** trovi una bozza con `Rilevazioni Scaffale_x.y.z_universal.dmg` (Mac) e `..._x64-setup.exe` (Windows).
-3. Al primo avvio compare un avviso perché l'app non ha una firma digitale a pagamento:
+1. Scarica l'ultima versione da **Releases** (ultima: https://github.com/matteo-canna/rilevazioni-scaffale/releases/latest): `Rilevazioni.Scaffale_x.y.z_universal.dmg` (Mac) o `..._x64-setup.exe` (Windows).
+2. Al primo avvio compare un avviso perché l'app non ha una firma digitale a pagamento:
    - **Mac**: tasto destro sull'app > **Apri** > **Apri**. In alternativa *Impostazioni di Sistema > Privacy e sicurezza > Apri comunque*.
    - **Windows**: **Ulteriori informazioni > Esegui comunque**.
 
    La firma (Apple 99 $/anno, Windows a pagamento) si può aggiungere più avanti senza cambiare il codice.
 
-Per una nuova versione: aggiorna `version` in `src-tauri/tauri.conf.json` e rilancia il workflow.
+### Aggiornamenti automatici
+
+All'avvio l'app mostra una schermata di caricamento e controlla se c'è una versione nuova:
+- **Mac/Windows** (dalla 1.1.0): se c'è, la scarica, la installa e si riavvia da sola già aggiornata. Senza internet parte con la versione installata.
+- **Web app/iPhone**: confronta `web/version.json`; se è cambiata ricarica i file e si apre aggiornata.
+
+Per pubblicare una nuova versione:
+1. `npm run versione -- 1.2.0` (aggiorna il numero ovunque).
+2. Commit e push su `main`: il workflow **Desktop** crea la release `v1.2.0` con gli installer e `latest.json` firmato; il workflow **Web app** ripubblica la web app.
+
+Gli aggiornamenti sono firmati: la chiave privata è nel secret `TAURI_SIGNING_PRIVATE_KEY` del repository e nel file che Matteo conserva sul suo Mac. **Non perderla e non condividerla**: senza quella chiave le app installate non accettano più aggiornamenti (andrebbero reinstallate a mano con una chiave nuova). La chiave pubblica corrispondente è in `src-tauri/tauri.conf.json`.
 
 ## 6. Portare i dati del prototipo
 
