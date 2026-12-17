@@ -537,7 +537,7 @@ function summary(ril) {
   return s;
 }
 
-/* ---------- analisi foto con Claude ---------- */
+/* ---------- analisi foto (Gemini o Claude, tramite la funzione server) ---------- */
 function prompt(batchInfo, known, header) {
   const names = (nomi.voci || []).map(v => v.nome);
   return `Sei un assistente per rilevazioni prezzi nei supermercati italiani (reparto latticini, formaggi, salumi, yogurt).
@@ -645,11 +645,11 @@ async function analyze() {
       not_configured: "La lettura automatica delle foto non è ancora attiva su questa app. Puoi inserire le referenze a mano.",
       timeout: "L'analisi di queste foto ha richiesto troppo tempo. Premi di nuovo Analizza: ripartirà dalle foto mancanti.",
       unavailable: "Servizio di analisi non raggiungibile. Controlla la connessione e premi di nuovo Analizza: ripartirà dalle foto mancanti.",
-      no_credit: "Credito della Claude API esaurito o chiave non valida. Avvisa chi gestisce l'app.",
+      no_credit: "Credito del servizio di lettura foto esaurito o chiave non valida. Avvisa chi gestisce l'app.",
       rate_limited: "Troppe richieste o limite di utilizzo raggiunto. Riprova tra qualche minuto: le foto già analizzate sono salvate.",
       image_rejected: "Una foto non è stata accettata (formato o dimensione). Toglila e riprova.",
       invalid_json: "La risposta non era leggibile. Premi di nuovo Analizza: ripartirà dalle foto mancanti.",
-      refused: "Claude non ha elaborato queste foto. Prova a toglierne alcune.",
+      refused: "Il servizio di lettura non ha elaborato queste foto. Prova a toglierne alcune.",
     }[e?.code] || "Errore temporaneo durante l'analisi. Premi di nuovo Analizza: ripartirà dalle foto mancanti.";
     setStatus(msg, "warn");
   } finally { try { busy?.lock?.release(); } catch {} busy = null; render(); }

@@ -1,6 +1,10 @@
 // Funzione server "analizza-foto": riceve le foto di una rilevazione dall'app,
-// le fa leggere a Claude e restituisce le referenze in JSON.
-// La chiave della Claude API resta qui (segreto ANTHROPIC_API_KEY), mai nell'app.
+// le fa leggere a un modello (Gemini o Claude) e restituisce le referenze in JSON.
+// Le chiavi restano qui come segreti, mai nell'app:
+//   GEMINI_API_KEY    → usa la Gemini API (chiave di un progetto con fatturazione attiva:
+//                       solo così foto e risposte non sono usate per l'addestramento)
+//   ANTHROPIC_API_KEY → usa la Claude API
+// Se ci sono entrambe, FORNITORE ("gemini" o "claude") sceglie quale usare; altrimenti vince Gemini.
 // Solo gli utenti in public.utenti_autorizzati possono usarla.
 import Anthropic from "npm:@anthropic-ai/sdk@1.21.0";
 
@@ -10,6 +14,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const MODELLO = Deno.env.get("MODELLO") || "claude-opus-5-5";
+const MODELLO_GEMINI = Deno.env.get("MODELLO_GEMINI") || "gemini-3.8-flash";
 const EFFORT = Deno.env.get("EFFORT") || "medium";
 const TIPI = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_FOTO = 4;
@@ -40,6 +45,57 @@ function leggiJson(testo: string): unknown {
 
 const CHIAVE = Deno.env.get("ANTHROPIC_API_KEY");
 const anthropic = CHIAVE ? new Anthropic({ apiKey: CHIAVE }) : null;
+const CHIAVE_GEMINI = Deno.env.get("GEMINI_API_KEY");
+const FORNITORE = (Deno.env.get("FORNITORE") || "").toLowerCase();
+const usaGemini = !!CHIAVE_GEMINI && (FORNITORE !== "claude" || !anthropic);
+
+type Immagine = { tipo: string; dati: string };
+
+// Gemini API (REST, senza librerie): stessa risposta della parte Claude
+async function analizzaGemini(immagini: Immagine[], prompt: string): Promise<Response> {
+  const corpo = {
+    contents: [{
+      role: "user",
+      parts: [...immagini.map((im) => ({ inline_data: { mime_type: im.tipo, data: im.dati } })), { text: prompt }],
+    }],
+    generationConfig: { responseMimeType: "application/json", maxOutputTokens: 32000 },
+  };
+  let r: Response;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODELLO_GEMINI)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": CHIAVE_GEMINI! },
+      body: JSON.stringify(corpo),
+    });
+  } catch (e) {
+    console.error("Gemini rete", e);
+    return errore(502, "unavailable", "Servizio di analisi non disponibile");
+  }
+  // deno-lint-ignore no-explicit-any
+  let out: any = null;
+  try { out = await r.json(); } catch { /* corpo vuoto */ }
+  if (!r.ok) {
+    const m = String(out?.error?.message || "");
+    const stato = String(out?.error?.status || "");
+    console.error("Gemini", r.status, stato, m);
+    if (/billing|credit|prepay|balance|quota exceeded for.*paid/i.test(m)) return errore(502, "no_credit", "Credito Gemini API esaurito");
+    if (r.status === 429 || stato === "RESOURCE_EXHAUSTED") return errore(429, "rate_limited", "Limite di utilizzo raggiunto");
+    if (r.status === 401 || r.status === 403 || /api key/i.test(m)) return errore(502, "no_credit", "Chiave Gemini API non valida");
+    if (r.status === 400 && /image|inline|mime/i.test(m)) return errore(400, "image_rejected", "Una foto non è stata accettata");
+    if (r.status === 503 || r.status === 500) return errore(429, "rate_limited", "Servizio di analisi sovraccarico, riprova tra poco");
+    return errore(502, "unavailable", "Servizio di analisi non disponibile");
+  }
+  if (out?.promptFeedback?.blockReason) return errore(422, "refused", "Il servizio non ha elaborato queste foto");
+  const cand = out?.candidates?.[0];
+  const fine = String(cand?.finishReason || "");
+  if (fine === "MAX_TOKENS") return errore(422, "invalid_json", "Risposta troppo lunga: usa meno foto per volta");
+  if (fine && fine !== "STOP") return errore(422, "refused", "Il servizio non ha elaborato queste foto");
+  // deno-lint-ignore no-explicit-any
+  const testo = (cand?.content?.parts || []).filter((p: any) => !p.thought && typeof p.text === "string").map((p: any) => p.text).join("");
+  let risultato: unknown;
+  try { risultato = leggiJson(testo); } catch { return errore(422, "invalid_json", "Risposta non leggibile"); }
+  return risposta(200, { risultato, uso: out?.usageMetadata ?? null, modello: out?.modelVersion || MODELLO_GEMINI });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -50,7 +106,7 @@ Deno.serve(async (req) => {
     return errore(403, "not_granted", "Utente non autorizzato");
   }
 
-  if (!anthropic) return errore(503, "not_configured", "Analisi foto non ancora attivata");
+  if (!anthropic && !usaGemini) return errore(503, "not_configured", "Analisi foto non ancora attivata");
 
   let body: { prompt?: unknown; immagini?: { tipo?: unknown; dati?: unknown }[] };
   try { body = await req.json(); } catch { return errore(400, "image_rejected", "Richiesta non leggibile"); }
@@ -65,6 +121,8 @@ Deno.serve(async (req) => {
     }
   }
 
+  if (usaGemini) return await analizzaGemini(immagini as Immagine[], prompt);
+
   const content = [
     ...immagini.map((im) => ({
       type: "image" as const,
@@ -74,7 +132,7 @@ Deno.serve(async (req) => {
   ];
 
   try {
-    const stream = anthropic.beta.messages.stream({
+    const stream = anthropic!.beta.messages.stream({
       model: MODELLO,
       max_tokens: 32000,
       thinking: { type: "adaptive" },
