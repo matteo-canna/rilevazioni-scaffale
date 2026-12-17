@@ -61,6 +61,8 @@ Se la persona ha già un account (per esempio lavora per due clienti) non viene 
 
 Senza la funzione l'utente viene comunque aggiunto all'elenco: l'account si crea a mano da **Authentication > Users > Add user**.
 
+Per chi mette mano al codice: schema e regole in `supabase/migrations/20261218000000_clienti_ruoli.sql`, test dei permessi in `supabase/tests/clienti_ruoli_test.sql`, funzione in `supabase/functions/crea-accesso/`, interfaccia in `web/js/utenti.js`; `web/js/backend.js` filtra ogni lettura e scrittura per il cliente in uso.
+
 ## 3. Claude API per l'analisi delle foto
 
 È l'unica parte a pagamento, a consumo.
@@ -135,10 +137,8 @@ Il codice dell'app non cambia.
 |---|---|
 | `web/` | L'app: `index.html` (interfaccia, uguale al prototipo), `js/backend.js` (login, sincronizzazione, cache offline, analisi foto, download), `config.js`, PWA (`manifest.webmanifest`, `sw.js`), librerie in `vendor/` |
 | `src-tauri/` | Involucro desktop Tauri 2: apre `web/` in una finestra nativa e salva Excel/PDF con la finestra "Salva con nome" |
-| `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`), una riga per cliente; `clienti`, `membri` e `amministratori` con le regole dei ruoli |
-| `supabase/tests/` | Test pgTAP dei ruoli e della separazione tra clienti (`npx supabase test db`) |
-| `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API (solo responsabili e rilevatori) |
-| `supabase/functions/crea-accesso/` | Funzione server che crea l'account di un utente aggiunto da un responsabile |
+| `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`) con accesso solo agli utenti autorizzati |
+| `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API |
 | `.github/workflows/` | Build installer Mac/Windows e controllo anti-pausa |
 
 Senza rete l'app mostra i dati salvati sul dispositivo e mette in coda le modifiche ("N modifiche in attesa di rete"), che partono appena torna la connessione. L'analisi delle foto invece richiede la rete.
