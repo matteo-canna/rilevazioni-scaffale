@@ -6,7 +6,7 @@ if (!/^\d+\.\d+\.\d+$/.test(v || "")) { console.error("Scrivi la versione, es.: 
 const json = (p, f) => { const o = JSON.parse(readFileSync(p, "utf8")); f(o); writeFileSync(p, JSON.stringify(o, null, 2) + "\n"); };
 json("package.json", o => { o.version = v; });
 json("src-tauri/tauri.conf.json", o => { o.version = v; });
-json("web/version.json", o => { o.version = v; });
+json("web/version.json", o => { o.version = v; o.data = new Date().toISOString(); });
 const cargo = "src-tauri/Cargo.toml";
 writeFileSync(cargo, readFileSync(cargo, "utf8").replace(/^version = ".*"$/m, `version = "${v}"`));
 console.log("Versione impostata a " + v + ". Pubblica le modifiche: GitHub crea la nuova versione e le app si aggiornano da sole.");

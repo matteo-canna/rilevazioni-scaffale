@@ -284,23 +284,88 @@ body.fs .det .hide-fs{display:none}
   .dense input.w-prod{min-width:150px}
   body.fs .actionbar{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
 }
+/* ---- nuova interfaccia: home e rilevazione ---- */
+a.brand{color:inherit;text-decoration:none}
+.back{text-decoration:none;color:var(--accent);font-weight:600;min-height:40px;display:inline-flex;align-items:center;padding:0 10px;border-radius:8px;background:var(--accent-soft)}
+.back[hidden]{display:none}
+.ver{margin-left:auto;white-space:nowrap;font-size:.74rem;text-align:right}
+.bar{flex-wrap:nowrap}
+.brand{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home{display:grid;grid-template-columns:1fr 1fr;gap:20px;min-height:min(60vh,520px)}
+.hbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;text-decoration:none;color:var(--fg);background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:28px 20px;min-height:220px;transition:transform .12s,border-color .12s}
+.hbtn:hover{border-color:var(--accent);transform:translateY(-2px)}
+.hbtn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.hbtn .hb-ic svg{width:64px;height:64px;display:block}
+.hbtn .hb-t{font-family:var(--f-display);font-weight:800;font-size:2rem;letter-spacing:-.01em}
+.hbtn .hb-s{font-size:.95rem;opacity:.85;max-width:32ch}
+.altre{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;align-items:center}
+.altre a{color:var(--accent);min-height:40px;display:inline-flex;align-items:center}
+.top2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start}
+.lbl{font-size:.74rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.lb-top{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.lb-nome{font-family:var(--f-display);font-weight:800;font-size:1.5rem;line-height:1.15;overflow-wrap:anywhere}
+.luogo-ed{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.geo-s{display:flex;gap:10px;align-items:center;font-size:.9rem;color:var(--muted)}
+.spin{width:16px;height:16px;border-radius:999px;border:2px solid var(--line);border-top-color:var(--accent);animation:sp 0.8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.st-kpi{display:flex;flex-wrap:wrap;gap:6px 20px}
+.st-kpi b{font-family:var(--f-display);font-size:1.3rem;font-variant-numeric:tabular-nums}
+.st-list{margin:0;padding-left:18px;display:grid;gap:2px}
+.reps{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button.rep{flex-direction:column;gap:2px;min-height:76px;border-width:2px;border-radius:12px}
+button.rep .t{font-family:var(--f-display);font-weight:800;font-size:1.25rem}
+button.rep .small{color:var(--muted)}
+button.rep[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+button.rep[aria-pressed="true"] .small{color:var(--accent)}
+.fotobtn button{flex:1}
+.thumbs figcaption.rp{position:absolute;left:4px;bottom:4px;background:rgba(19,32,43,.78);color:#fff;font-size:.66rem;font-weight:600;padding:1px 6px;border-radius:999px}
+.cf{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cf-h,.cf-r{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) minmax(110px,.8fr);gap:10px;padding:8px 12px;align-items:center;border-bottom:1px solid var(--line)}
+.cf-r:last-child{border-bottom:0}
+.cf-h{background:var(--sunk);font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cf-p{display:grid;gap:1px;min-width:0}.cf-p .t{font-weight:600;overflow-wrap:anywhere}
+.cf-c{display:grid;gap:2px;justify-items:start;font-variant-numeric:tabular-nums}
+.cf-l{display:none}
+.cf-v{padding:1px 6px;border-radius:5px}
+.cf-v.chg{font-weight:700;background:var(--warn-bg);color:var(--warn)}
+.cf-v.chg.su{background:var(--bad-bg);color:var(--bad)}
+.cf-v.chg.giu{background:var(--ok-bg);color:var(--ok)}
+.cf-v.chg.promo,.cf-v.chg.nuovo{background:var(--accent-soft);color:var(--accent)}
+.cf-r.t-su{box-shadow:inset 4px 0 0 var(--bad)}.cf-r.t-giu{box-shadow:inset 4px 0 0 var(--ok)}.cf-r.t-promo,.cf-r.t-nuovo{box-shadow:inset 4px 0 0 var(--accent)}.cf-r.t-altro{box-shadow:inset 4px 0 0 var(--warn)}
+.cf-r.t-uguale{color:var(--muted)}
+@media (max-width:760px){
+  .bar{gap:8px}
+  .brand{font-size:1rem}
+  .ver{font-size:.66rem;white-space:normal;max-width:9.5em}
+  .home{grid-template-columns:1fr;min-height:0;gap:14px}
+  .hbtn{min-height:calc((100svh - 230px) / 2);padding:20px}
+  .hbtn .hb-ic svg{width:52px;height:52px}
+  .hbtn .hb-t{font-size:1.7rem}
+  .top2{grid-template-columns:1fr;gap:12px}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .actionbar{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .lb-nome{font-size:1.3rem}
+  button.rep .t{font-size:1.1rem}
+  .cf-h{display:none}
+  .cf-r{grid-template-columns:1fr 1fr;gap:6px 10px}
+  .cf-p{grid-column:1/-1}
+  .cf-d{grid-column:1/-1}
+  .cf-l{display:block;font-size:.68rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+}
 </style>
 </head>
 <body>
 <header class="top"><div class="bar">
-  <div class="brand"><i></i>Rilevazioni Scaffale</div>
-  <nav class="tabs" aria-label="Sezioni">
-    <a href="#nuova" data-v="nuova"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Nuova</span></a>
-    <a href="#archivio" data-v="archivio"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/></svg><span>Archivio</span></a>
-    <a href="#analisi" data-v="analisi"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Analisi</span></a>
-    <a href="#negozi" data-v="negozi"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l1.5-5h13L20 10M4 10v10h16V10M4 10h16M9 20v-5h6v5"/></svg><span><span class="lg-only">Punti vendita</span><span class="sm-only">Negozi</span></span><b class="badge" id="due-badge" hidden></b></a>
-    <a href="#impostazioni" data-v="impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span><span class="lg-only">Impostazioni</span><span class="sm-only">Prodotti</span></span></a>
-  </nav>
+  <a class="brand" href="#home"><i></i>Rilevazioni Scaffale</a>
+  <a class="back" id="back" href="#home" hidden>‹ Home</a>
+  <span class="ver mono" id="ver" aria-label="Versione dell'app"></span>
 </div></header>
 
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/rileva.js"></script>
 <script>
 "use strict";
 /* ---------- helpers ---------- */
@@ -429,7 +494,7 @@ async function toJpeg(file) {
   return await new Promise(res => c.toBlob(res, "image/jpeg", 0.9));
 }
 
-function mergeRows(rows) {
+function mergeRows(rows, rep) {
   for (const r of rows || []) {
     if (!r || typeof r !== "object") continue;
     const clean = {};
@@ -440,7 +505,7 @@ function mergeRows(rows) {
       for (const [k, v] of Object.entries(clean)) if (k !== "incerti") ex[k] = (k === "note" && ex.note && ex.note !== v) ? ex.note + " · " + v : v;
       ex.incerti = [...new Set([...(ex.incerti || []).filter(f => !(f in clean)), ...clean.incerti])];
     } else if (clean.prodotto) {
-      draft.righe.push({ id: "p" + (draft.righe.length + 1) + "-" + uid().slice(-3), reparto: draft.reparto, ...clean });
+      draft.righe.push({ id: "p" + (draft.righe.length + 1) + "-" + uid().slice(-3), ...clean, reparto: rep || clean.reparto || draft.reparto });
     }
   }
 }
@@ -458,23 +523,26 @@ async function analyze() {
   const total = todo.length;
   let doneN = 0;
   try {
-    for (let i = 0; i < todo.length; i += per) {
-      const batch = todo.slice(i, i + per);
-      setStatus(`Analizzo le foto ${i + 1}–${i + batch.length} di ${total}…`, null, doneN / total);
+    const batches = [];
+    for (const rp of ["LS", "TA/BT"]) { const g = todo.filter(p => (p.reparto || "LS") === rp); for (let j = 0; j < g.length; j += per) batches.push(g.slice(j, j + per)); }
+    let i = 0;
+    for (const batch of batches) {
+      const rep = batch[0].reparto || "LS";
+      setStatus(`Analizzo le foto ${i + 1}–${i + batch.length} di ${total} (${rep === "TA/BT" ? "banco" : "libero servizio"})…`, null, doneN / total);
       const imgs = [];
       for (const p of batch) imgs.push(await toJpeg(p.file));
       const known = draft.righe.map(r => ({ id: r.id, prodotto: r.prodotto, peso: r.peso, marchio: r.marchio || null, produttore: r.produttore || null, prezzo: r.prezzo ?? null }));
-      const info = batch.length === 1 ? "1 foto" : batch.length + " foto, nell'ordine in cui sono state scattate";
+      const info = (batch.length === 1 ? "1 foto" : batch.length + " foto, nell'ordine in cui sono state scattate") + (rep === "TA/BT" ? ", tutte del BANCO (reparto TA/BT: banco taglio / take away)" : ", tutte del LIBERO SERVIZIO (reparto LS)");
       const res = await caps.sample.json(prompt(info, known, draft), { images: imgs, signal: busy.signal, modelTier: "default" });
       if (res && typeof res === "object") {
         if (!draft.catena && res.catena) draft.catena = String(res.catena);
         if (!draft.luogo && res.luogo) draft.luogo = String(res.luogo);
-        mergeRows(res.righe);
+        mergeRows(res.righe, rep);
         draft.righe.forEach(matchRow);
         for (const o of res.osservazioni || []) if (o && !draft.osservazioni.includes(String(o))) draft.osservazioni.push(String(o));
       }
       batch.forEach(p => p.done = true);
-      doneN += batch.length; draft.foto += batch.length;
+      doneN += batch.length; i += batch.length; draft.foto += batch.length;
       saveDraft(); render();
       setStatus(`Analizzate ${doneN} foto di ${total}. Trovate ${draft.righe.length} referenze.`, null, doneN / total);
     }
@@ -525,10 +593,13 @@ async function saveRil() {
   const id = draft.id || uid();
   const body = JSON.parse(JSON.stringify({ ...draft, id: undefined, creata: draft.creata || new Date().toISOString(), aggiornata: new Date().toISOString() }));
   for (const r of body.righe) { delete r.match; delete r.forse; }
+  delete body.geo;
   try {
     await caps.db.collection("rilevazioni").doc(id).set(body);
     toast("Rilevazione salvata");
     learnFrom(body);
+    if (draft.geo) ricordaPosizione(draft.catena, draft.luogo, draft.geo);
+    geo.stato = "idle"; geo.info = null; geo.provato = false;
     draft = newDraft(); photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; statusMsg = null; saveDraft();
     openId = id; location.hash = "archivio"; render();
   } catch (e) { toast(e?.code === "invalid_argument" ? "Non hai i permessi per salvare in questo archivio" : "Salvataggio non riuscito, riprova"); }
@@ -613,14 +684,16 @@ mq.addEventListener?.("change", () => render());
 let missing = false;        // evidenzia catena/luogo mancanti
 let confirmReset = false;
 
-const VIEWS = ["nuova", "archivio", "analisi", "negozi", "impostazioni"];
-function view() { const h = location.hash.slice(1); return h === "prezzi" ? "analisi" : VIEWS.includes(h) ? h : "nuova"; }
+const VIEWS = ["home", "rileva", "archivio", "analisi", "negozi", "impostazioni"];
+function view() { const h = location.hash.slice(1); return h === "prezzi" ? "analisi" : h === "nuova" ? "rileva" : VIEWS.includes(h) ? h : "home"; }
 function render() {
   const v = view();
   document.querySelectorAll("nav.tabs a").forEach(a => { if (a.dataset.v === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   killCharts();
   const m = $("#main"); m.replaceChildren();
-  const parts = { nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
+  const back = $("#back"); if (back) back.hidden = v === "home";
+  document.body.dataset.view = v;
+  const parts = { home: viewHome, rileva: viewRileva, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
   const nd = archive.length ? dueList().length : 0, bd = $("#due-badge"); if (bd) { bd.hidden = !nd; bd.textContent = nd; bd.setAttribute("aria-label", nd + " da rilevare"); }
   m.append(...parts.filter(Boolean));
   const det = !!m.querySelector(".det");
@@ -790,7 +863,7 @@ function viewNuova() {
 }
 function addFiles(list) {
   let n = 0;
-  for (const f of list) if (f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)) { photos.push({ file: f, url: URL.createObjectURL(f), done: false }); n++; }
+  for (const f of list) if (f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)) { photos.push({ file: f, url: URL.createObjectURL(f), done: false, reparto: draft.reparto === "TA/BT" ? "TA/BT" : "LS" }); n++; }
   render(); if (n) toast(n === 1 ? "Foto aggiunta" : n + " foto aggiunte");
 }
 
@@ -802,7 +875,7 @@ function viewArchivio() {
   if (archiveState === "loading" || archiveState === "slow") out.push(el("div", { class: "muted", role: "status", text: archiveState === "slow" ? "L'archivio non risponde ancora…" : "Carico l'archivio…" }));
   const ril = openId && archive.find(a => a.id === openId);
   if (ril) return [detail(ril)];
-  if (!archive.length && archiveState !== "loading") return [...out, el("div", { class: "panel" }, el("h2", null, "Ancora nessuna rilevazione"), el("p", { class: "muted", style: "margin:0" }, "Le rilevazioni salvate compaiono qui, uguali su PC e telefono."), el("div", null, el("a", { class: "btnlink", href: "#nuova" }, "Fai la prima rilevazione")))];
+  if (!archive.length && archiveState !== "loading") return [...out, el("div", { class: "panel" }, el("h2", null, "Ancora nessuna rilevazione"), el("p", { class: "muted", style: "margin:0" }, "Le rilevazioni salvate compaiono qui, uguali su PC e telefono."), el("div", null, el("a", { class: "btnlink", href: "#rileva" }, "Fai la prima rilevazione")))];
   out.push(el("div", { class: "list", role: "list" }, ...archive.map(a => {
     const s = summary(a);
     return el("button", { class: "item", role: "listitem", onclick: () => { openId = a.id; render(); scrollTo(0, 0); } },
@@ -918,6 +991,13 @@ async function saveNomi() {
 function addAlias(std, alias) {
   const v = nomi.voci.find(x => x.nome === std); if (!v || !alias || nz(alias) === nz(std)) return;
   v.alias = [...new Set([...(v.alias || []), tidy(alias)])]; saveNomi(); toast(`Ricorderò "${tidy(alias)}" come ${std}`);
+}
+function ricordaPosizione(catena, luogo, pos) {
+  const v = negozi.voci || (negozi.voci = []), k = storeKey(catena, luogo);
+  let c = v.find(x => storeKey(x.catena, x.luogo) === k);
+  if (c && c.lat != null) return;
+  if (!c) v.push(c = { catena: tidy(catena), luogo: tidy(luogo) });
+  c.lat = pos.lat; c.lon = pos.lon; saveNegozi();
 }
 async function saveNegozi() {
   await ready; if (!caps.db) return;
@@ -1269,8 +1349,8 @@ function setStoreCfg(s, patch) {
   saveNegozi(); render();
 }
 function startAt(s) {
-  if ((draft.righe.length || photos.length) && (nz(draft.catena) !== nz(s.catena) || nz(draft.luogo) !== nz(s.luogo))) { toast("Hai già una rilevazione in corso: salvala o ricomincia prima"); location.hash = "nuova"; return; }
-  draft.catena = s.catena; draft.luogo = s.luogo; draft.data = todayISO(); saveDraft(); location.hash = "nuova";
+  if ((draft.righe.length || photos.length) && (nz(draft.catena) !== nz(s.catena) || nz(draft.luogo) !== nz(s.luogo))) { toast("Hai già una rilevazione in corso: salvala o ricomincia prima"); location.hash = "rileva"; return; }
+  draft.catena = s.catena; draft.luogo = s.luogo; draft.data = todayISO(); saveDraft(); location.hash = "rileva";
 }
 function viewNegozi() {
   if (archiveState === "nodb") return [el("h1", null, "Punti vendita"), el("div", { class: "note warn", text: "L'archivio non è disponibile: controlla di aver fatto l'accesso." })];

@@ -1,0 +1,320 @@
+/* Nuova interfaccia: Home (Rilevazione / Archivio) e pagina Rilevazione.
+   Caricato prima dello script principale di index.html: qui ci sono solo funzioni,
+   che usano lo stato (draft, archive, photos, negozi...) definito nello script principale. */
+"use strict";
+
+/* ---------- versione e orario in alto a destra ---------- */
+const infoVersione = { version: null, data: null };
+(async () => {
+  try { Object.assign(infoVersione, await fetch("version.json", { cache: "no-store" }).then(r => r.json())); } catch {}
+  try { if (window.__TAURI__) infoVersione.version = await __TAURI__.app.getVersion(); } catch {}
+  const v = document.getElementById("ver"); if (!v || !infoVersione.version) return;
+  let t = "v" + infoVersione.version;
+  if (infoVersione.data) {
+    const d = new Date(infoVersione.data);
+    if (!isNaN(d)) t += " · " + d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  }
+  v.textContent = t; v.title = "Versione dell'app in uso e data di pubblicazione";
+})();
+
+/* ---------- Home ---------- */
+const ICONA = {
+  foto: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  archivio: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/></svg>',
+};
+function icona(k) { const s = el("span", { class: "hb-ic" }); s.innerHTML = ICONA[k]; return s; }
+
+function viewHome() {
+  const inCorso = draft.righe.length || photos.length;
+  const subRil = inCorso
+    ? `In corso: ${[draft.catena, draft.luogo].filter(Boolean).join(" · ") || "punto vendita da indicare"}${draft.righe.length ? ` · ${draft.righe.length} referenze` : ` · ${photos.length} foto`}`
+    : "Riconosco il punto vendita e confronto con l'ultima visita";
+  const n = archive.length;
+  const subArc = archiveState === "loading" ? "Carico l'archivio…" : n ? `${n} ${n === 1 ? "rilevazione salvata" : "rilevazioni salvate"}` : "Nessuna rilevazione salvata";
+  return [
+    el("div", { class: "home" },
+      el("a", { class: "hbtn primary", href: "#rileva" }, icona("foto"), el("span", { class: "hb-t" }, "Rilevazione"), el("span", { class: "hb-s" }, subRil)),
+      el("a", { class: "hbtn", href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc))),
+    el("nav", { class: "altre small", "aria-label": "Altre sezioni" }, el("span", { class: "muted" }, "Altre sezioni:"),
+      el("a", { href: "#analisi" }, "Analisi"), el("a", { href: "#negozi" }, "Punti vendita"), el("a", { href: "#impostazioni" }, "Prodotti e account")),
+  ];
+}
+
+/* ---------- riconoscimento automatico del punto vendita ---------- */
+const geo = { stato: "idle", info: null, provato: false };
+function distM(a, b) {
+  const R = 6371e3, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function posizione() {
+  return new Promise((ok, ko) => {
+    if (!navigator.geolocation) return ko(Object.assign(new Error("nogeo"), { code: "nogeo" }));
+    navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+      e => ko(Object.assign(new Error("geo"), { code: e.code === 1 ? "negato" : "nogeo" })), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+}
+async function conTimeout(p, ms) { let t; try { return await Promise.race([p, new Promise((_, ko) => t = setTimeout(() => ko(new Error("timeout")), ms))]); } finally { clearTimeout(t); } }
+async function negoziVicini(pos) {
+  const q = `[out:json][timeout:10];nwr(around:300,${pos.lat},${pos.lon})[shop~"^(supermarket|convenience|wholesale|department_store|deli|cheese)$"];out center tags;`;
+  const r = await conTimeout(fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: q }) }), 12000);
+  if (!r.ok) throw new Error("overpass " + r.status);
+  const j = await r.json();
+  return (j.elements || []).map(e => {
+    const c = e.center || e, t = e.tags || {};
+    return { nome: t.brand || t.name || "", insegna: t.name || "", via: [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" "), citta: t["addr:city"] || "", lat: c.lat, lon: c.lon, dist: distM(pos, { lat: c.lat, lon: c.lon }) };
+  }).filter(x => x.nome && x.lat != null).sort((a, b) => a.dist - b.dist);
+}
+async function indirizzo(pos) {
+  const u = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=it&lat=${pos.lat}&lon=${pos.lon}`;
+  const r = await conTimeout(fetch(u), 10000); if (!r.ok) throw new Error("nominatim " + r.status);
+  const a = (await r.json()).address || {};
+  return { citta: a.city || a.town || a.village || a.municipality || a.hamlet || "", via: [a.road, a.house_number].filter(Boolean).join(" ") };
+}
+/* riporta il nome trovato sulla mappa ai nomi già usati in archivio (es. "Carrefour Market" -> "Carrefour", "Coop" -> "Coop Nord Ovest") */
+function catenaDaMappa(nome) {
+  const n = nz(nome); if (!n) return "";
+  const conta = new Map(); for (const a of archive) { const k = nz(a.catena); if (k) conta.set(k, (conta.get(k) || 0) + 1); }
+  const primo = n.split(" ")[0];
+  let best = null, bs = 0;
+  for (const [k, c] of conta) {
+    const ok = n === k || n.startsWith(k + " ") || k.startsWith(n + " ") || (primo.length >= 3 && k.split(" ")[0] === primo);
+    if (!ok) continue;
+    const s = (n === k ? 1e6 : 0) + (n.startsWith(k) ? 1e3 * k.length : 0) + c;
+    if (s > bs) { bs = s; best = k; }
+  }
+  return best ? chainOf(archive.find(a => nz(a.catena) === best).catena) : tidy(nome).replace(/\b\w/g, m => m.toUpperCase());
+}
+/* sceglie tra i luoghi già usati per quella catena (es. "Rivoli Corso Francia") */
+function luogoDaMappa(catena, citta, via) {
+  const c = nz(citta); if (!c) return "";
+  const usati = [...new Set(archive.filter(a => nz(a.catena) === nz(catena)).map(a => tidy(a.luogo)))];
+  const conCitta = usati.filter(l => nz(l) === c || nz(l).startsWith(c + " "));
+  const v = nz(via);
+  const conVia = conCitta.find(l => { const extra = nz(l).slice(c.length).trim(); return extra && v && (v.includes(extra) || extra.split(" ").filter(w => w.length > 3).some(w => v.includes(w))); });
+  return conVia || conCitta.find(l => nz(l) === c) || tidy(citta);
+}
+async function riconosciLuogo(forza) {
+  if (geo.stato === "cerco") return;
+  if (!forza && (draft.catena || draft.luogo)) return;
+  geo.stato = "cerco"; geo.provato = true; geo.info = null; rendiLuogo();
+  try {
+    const pos = await posizione();
+    draft.geo = { lat: +pos.lat.toFixed(6), lon: +pos.lon.toFixed(6), acc: Math.round(pos.acc) };
+    // 1. punto vendita già noto (coordinate salvate nelle visite precedenti)
+    let noto = null;
+    for (const s of negozi.voci || []) if (s.lat != null && s.lon != null) { const d = distM(pos, s); if (d < 250 && (!noto || d < noto.d)) noto = { s, d }; }
+    if (noto) {
+      draft.catena = noto.s.catena; draft.luogo = noto.s.luogo;
+      geo.info = { fonte: "noto", dist: noto.d };
+    } else {
+      // 2. supermercato più vicino sulla mappa + città dall'indirizzo
+      const [vicini, ind] = await Promise.all([negoziVicini(pos).catch(() => []), indirizzo(pos).catch(() => null)]);
+      const n = vicini[0];
+      if (n && n.dist <= 200) {
+        draft.catena = catenaDaMappa(n.nome);
+        draft.luogo = luogoDaMappa(draft.catena, n.citta || ind?.citta, n.via || ind?.via);
+        geo.info = { fonte: "mappa", dist: n.dist, nome: n.insegna, via: n.via || ind?.via, altri: vicini.slice(1, 4).filter(x => x.dist <= 300) };
+      } else if (ind?.citta) {
+        draft.luogo = draft.luogo || ind.citta;
+        geo.info = { fonte: "citta", via: ind.via, altri: vicini.slice(0, 4) };
+      } else throw Object.assign(new Error("nessuno"), { code: "nessuno" });
+    }
+    geo.stato = "ok"; saveDraft();
+  } catch (e) {
+    geo.stato = "errore"; geo.info = { code: e?.code || "rete" };
+    if (geo.info.code !== "negato" && geo.info.code !== "nogeo") geo.info.code = draft.geo ? "rete" : geo.info.code;
+    luogoAperto = true;
+  }
+  render();
+}
+let luogoAperto = false;
+function rendiLuogo() { const b = $("#luogo-box"); if (b) b.replaceWith(boxLuogo()); }
+function scegliNegozio(n) {
+  draft.catena = catenaDaMappa(n.nome); draft.luogo = luogoDaMappa(draft.catena, n.citta || draft.luogo, n.via);
+  geo.info = { ...geo.info, fonte: "mappa", dist: n.dist, nome: n.insegna, via: n.via, altri: (geo.info?.altri || []).filter(x => x !== n) };
+  saveDraft(); render();
+}
+function boxLuogo() {
+  const nome = [draft.catena, draft.luogo].filter(Boolean).join(" · ");
+  const i = geo.info || {};
+  let stato;
+  if (geo.stato === "cerco") stato = el("div", { class: "geo-s", role: "status" }, el("span", { class: "spin", "aria-hidden": "true" }), "Cerco il punto vendita in cui ti trovi…");
+  else if (geo.stato === "errore") stato = el("div", { class: "note warn small" }, {
+    negato: "La posizione non è autorizzata: consenti l'accesso alla posizione per questa app, oppure inserisci il punto vendita.",
+    nogeo: "Posizione non disponibile su questo dispositivo: inserisci il punto vendita.",
+    nessuno: "Non trovo supermercati vicino a te: inserisci il punto vendita.",
+    rete: "Non riesco a consultare la mappa (serve la connessione): inserisci il punto vendita.",
+  }[i.code] || "Posizione non disponibile: inserisci il punto vendita.");
+  else if (geo.stato === "ok" && i.fonte) stato = el("div", { class: "small muted" },
+    i.fonte === "noto" ? `Riconosciuto dalla posizione: punto vendita già visitato (a ${Math.round(i.dist)} m).`
+      : i.fonte === "mappa" ? `Trovato sulla mappa${i.nome ? ": " + i.nome : ""}${i.via ? ", " + i.via : ""} (a ${Math.round(i.dist)} m).`
+      : `Nessun supermercato sulla mappa qui vicino. Città: ${draft.luogo}${i.via ? ", " + i.via : ""}. Indica l'insegna.`);
+  const altri = geo.stato === "ok" && i.altri?.length ? el("div", { class: "row small" }, el("span", { class: "muted" }, "Non è questo?"),
+    ...i.altri.map(n => el("button", { class: "pill info pbtn", onclick: () => scegliNegozio(n) }, `${n.insegna || n.nome} · ${Math.round(n.dist)} m`))) : null;
+  const campi = luogoAperto ? el("div", { class: "luogo-ed" }, headerFields(draft, () => saveDraft(), missing),
+    el("div", { class: "row end" }, el("button", { class: "primary", onclick: () => { luogoAperto = false; geo.info = geo.info?.fonte ? { ...geo.info, fonte: "manuale" } : geo.info; saveDraft(); render(); } }, "Fatto"))) : null;
+  return el("section", { id: "luogo-box", class: "panel luogo", "aria-labelledby": "luogo-h" },
+    el("div", { class: "lb-top" },
+      el("div", { style: "display:grid;gap:2px;min-width:0" }, el("span", { id: "luogo-h", class: "lbl" }, "Punto vendita"),
+        el("strong", { class: "lb-nome" }, nome || (geo.stato === "cerco" ? "…" : "Da indicare")),
+        el("span", { class: "small muted" }, itDate(draft.data) + (draft.data === todayISO() ? " · oggi" : ""))),
+      el("div", { class: "row", style: "margin-left:auto" },
+        !luogoAperto ? el("button", { class: "soft", onclick: () => { luogoAperto = true; render(); setTimeout(() => $("#h-catena")?.focus(), 0); } }, "Modifica") : null,
+        el("button", { class: "ghost", disabled: geo.stato === "cerco", title: "Rileva di nuovo la posizione", onclick: () => riconosciLuogo(true) }, "Rileva posizione"))),
+    stato, altri, campi);
+}
+
+/* ---------- storico del punto vendita ---------- */
+function visiteQui() {
+  if (!draft.catena || !draft.luogo) return [];
+  const k = storeKey(draft.catena, draft.luogo);
+  return archive.filter(a => a.id !== draft.id && storeKey(a.catena, a.luogo) === k).sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+}
+const contaRep = rows => { let ls = 0, bt = 0; for (const r of rows || []) (r.reparto === "TA/BT" ? bt++ : ls++); return { ls, bt }; };
+function boxStorico(visite) {
+  const box = el("section", { class: "panel storico", "aria-labelledby": "st-h" }, el("span", { id: "st-h", class: "lbl" }, "Rilevazioni precedenti qui"));
+  if (!draft.catena || !draft.luogo) { box.append(el("p", { class: "small muted", style: "margin:0" }, "Appena il punto vendita è indicato, qui vedi le visite precedenti.")); return box; }
+  if (archiveState === "loading") { box.append(el("p", { class: "small muted", style: "margin:0" }, "Carico l'archivio…")); return box; }
+  if (!visite.length) { box.append(el("p", { class: "small", style: "margin:0" }, "Nessuna rilevazione precedente: è la prima visita in questo punto vendita.")); return box; }
+  const ult = visite[0], gg = daysBetween(ult.data, todayISO());
+  const d = diffVisit(ult);
+  box.append(
+    el("div", { class: "st-kpi" },
+      el("div", null, el("b", null, visite.length), el("span", { class: "small muted" }, visite.length === 1 ? " visita" : " visite")),
+      el("div", null, el("b", null, gg === 0 ? "oggi" : gg + " gg"), el("span", { class: "small muted" }, gg === 0 ? "" : " dall'ultima")),
+      visite.length > 1 ? el("div", null, el("b", null, itDate(visite[visite.length - 1].data)), el("span", { class: "small muted" }, " la prima")) : null),
+    d ? el("div", { class: "small" }, `All'ultima visita rispetto alla precedente: `,
+      el("span", { class: "pill bad" }, "▲ " + d.su.length), " ", el("span", { class: "pill ok" }, "▼ " + d.giu.length), " ", el("span", { class: "pill info" }, d.promoNuove.length + " nuove promo")) : null,
+    el("ul", { class: "st-list" }, ...visite.slice(0, 5).map(v => { const s = summary(v), rp = contaRep(v.righe); return el("li", null,
+      el("button", { class: "linkbtn", onclick: () => { openId = v.id; location.hash = "archivio"; } }, itDate(v.data)),
+      el("span", { class: "small muted" }, ` · ${s.righe} referenze${rp.bt ? ` (${rp.ls} LS, ${rp.bt} banco)` : ""}${s.promo ? ` · ${s.promo} promo` : ""}`)); }),
+      visite.length > 5 ? el("li", { class: "small muted" }, `…e altre ${visite.length - 5}`) : null));
+  return box;
+}
+
+/* ---------- recap ultima rilevazione ---------- */
+function boxUltima(ult) {
+  if (!ult) return null;
+  const s = summary(ult), rp = contaRep(ult.righe);
+  const righe = [...(ult.righe || [])].sort((a, b) => (a.reparto || "").localeCompare(b.reparto || "") || canon(a.prodotto).localeCompare(canon(b.prodotto), "it"));
+  const k = (n, l, c) => el("div", { class: "kpi" + (c ? " " + c : "") }, el("b", null, n), el("span", { class: "small muted" }, l));
+  return el("section", { class: "panel", "aria-labelledby": "ult-h" },
+    el("div", { class: "row" }, el("h2", { id: "ult-h" }, `Ultima rilevazione qui · ${itDate(ult.data)}`),
+      el("button", { class: "ghost", style: "margin-left:auto", onclick: () => { openId = ult.id; location.hash = "archivio"; } }, "Apri nell'archivio")),
+    el("div", { class: "kpis" }, k(s.righe, `referenze (${rp.ls} LS · ${rp.bt} banco)`), k(s.promo, "in promo"), k(s.scaduti, "scaduti a scaffale", s.scaduti ? "bad" : null), k(ult.foto || "–", "foto")),
+    ult.osservazioni?.length ? el("ul", { class: "obs small" }, ...ult.osservazioni.slice(0, 5).map(o => el("li", null, o))) : null,
+    el("details", { class: "tview" }, el("summary", null, `Vedi le ${righe.length} referenze`),
+      el("div", { class: "tbl" }, el("table", null,
+        el("thead", null, el("tr", null, el("th", null, "Reparto"), el("th", null, "Prodotto"), el("th", null, "Produttore / marchio"), el("th", { class: "num" }, "Prezzo"), el("th", { class: "num" }, "Promo"))),
+        el("tbody", null, ...righe.map(r => el("tr", null, el("td", null, r.reparto === "TA/BT" ? "Banco" : "LS"), el("td", null, [canon(r.prodotto), r.peso ? r.peso + " g" : null].filter(Boolean).join(" · ")),
+          el("td", null, [r.produttore, r.marchio && r.marchio !== r.produttore ? r.marchio : null].filter(Boolean).join(" · ")),
+          el("td", { class: "num" }, fmt(num(r.prezzo))), el("td", { class: "num" }, fmt(num(r.prezzo_promo))))))))));
+}
+
+/* ---------- confronto ultima rilevazione / rilevazione attuale ---------- */
+const prezzoS = v => v == null ? "–" : fmt(v) + " €";
+function confronto(ult) {
+  const prev = new Map(); for (const r of ult.righe || []) { const k = refKey(r); if (!prev.has(k)) prev.set(k, r); }
+  const visti = new Set(), out = [];
+  for (const r of draft.righe) {
+    const k = refKey(r), o = prev.get(k);
+    if (!o) { out.push({ r, tipo: "nuovo", diff: {} }); continue; }
+    visti.add(k);
+    const p0 = num(o.prezzo), p1 = num(r.prezzo), q0 = num(o.prezzo_promo), q1 = num(r.prezzo_promo);
+    const diff = {
+      prezzo: p0 != null && p1 != null && Math.abs(p1 - p0) >= 0.005,
+      promo: (q0 == null) !== (q1 == null) || (q0 != null && q1 != null && Math.abs(q1 - q0) >= 0.005),
+      reparto: (o.reparto || "LS") !== (r.reparto || "LS"),
+    };
+    const tipo = diff.prezzo ? (p1 > p0 ? "su" : "giu") : diff.promo ? "promo" : diff.reparto ? "altro" : "uguale";
+    out.push({ r, o, tipo, diff, d: diff.prezzo ? (p1 - p0) / p0 : null });
+  }
+  const mancanti = [...prev].filter(([k]) => !visti.has(k)).map(([, o]) => o);
+  const ord = { su: 0, giu: 1, promo: 2, altro: 3, nuovo: 4, uguale: 5 };
+  out.sort((a, b) => ord[a.tipo] - ord[b.tipo] || (Math.abs(b.d || 0) - Math.abs(a.d || 0)) || canon(a.r.prodotto).localeCompare(canon(b.r.prodotto), "it"));
+  return { righe: out, mancanti };
+}
+function boxConfronto(ult) {
+  if (!ult) return null;
+  const box = el("section", { class: "panel", "aria-labelledby": "cf-h" },
+    el("div", { style: "display:grid;gap:4px" }, el("h2", { id: "cf-h" }, "Confronto con l'ultima rilevazione"),
+      el("span", { class: "small muted" }, `${itDate(ult.data)} → oggi. In evidenza i dati che sono cambiati.`)));
+  if (!draft.righe.length) { box.append(el("p", { class: "small muted", style: "margin:0" }, "Analizza le foto: qui compaiono i prezzi di oggi accanto a quelli dell'ultima volta.")); return box; }
+  const c = confronto(ult), n = t => c.righe.filter(x => x.tipo === t).length;
+  box.append(el("div", { class: "kc" },
+    el("span", { class: "pill bad" }, `▲ ${n("su")} aumentati`), el("span", { class: "pill ok" }, `▼ ${n("giu")} diminuiti`),
+    el("span", { class: "pill info" }, `${n("promo")} promo cambiate`), el("span", { class: "pill info" }, `+ ${n("nuovo")} nuovi`),
+    el("span", { class: "pill neutral" }, `${n("uguale")} uguali`), c.mancanti.length ? el("span", { class: "pill warn" }, `${c.mancanti.length} non ancora trovati`) : null));
+  const cella = (v, cls) => el("span", { class: "cf-v" + (cls ? " " + cls : "") }, v);
+  const riga = x => {
+    const { r, o, diff } = x;
+    const tag = { su: ["bad", "▲ " + pctS(x.d)], giu: ["ok", "▼ " + pctS(x.d)], promo: ["info", "Promo cambiata"], altro: ["warn", "Reparto cambiato"], nuovo: ["info", "Nuovo"], uguale: ["neutral", "Uguale"] }[x.tipo];
+    const pv = o ? [cella(prezzoS(num(o.prezzo)), diff.prezzo ? "chg" : ""), num(o.prezzo_promo) != null || diff.promo ? cella("promo " + prezzoS(num(o.prezzo_promo)), diff.promo ? "chg" : "") : null] : [cella("–", "muted")];
+    const pn = [cella(prezzoS(num(r.prezzo)), diff.prezzo ? "chg " + x.tipo : x.tipo === "nuovo" ? "chg nuovo" : ""), num(r.prezzo_promo) != null || diff.promo ? cella("promo " + prezzoS(num(r.prezzo_promo)) + (r.promo_testo ? " · " + r.promo_testo : ""), diff.promo ? "chg promo" : "") : null];
+    return el("div", { class: "cf-r t-" + x.tipo, role: "row" },
+      el("div", { class: "cf-p", role: "cell" }, el("span", { class: "t" }, prodLabel(r) || "Senza nome"), el("span", { class: "small muted" }, (r.reparto === "TA/BT" ? "Banco" : "Libero servizio") + (diff.reparto ? ` (prima ${o.reparto === "TA/BT" ? "banco" : "LS"})` : ""))),
+      el("div", { class: "cf-c", role: "cell" }, el("span", { class: "cf-l" }, itDate(ult.data)), ...pv),
+      el("div", { class: "cf-c", role: "cell" }, el("span", { class: "cf-l" }, "Oggi"), ...pn),
+      el("div", { class: "cf-d", role: "cell" }, el("span", { class: "pill " + tag[0] }, tag[1])));
+  };
+  box.append(el("div", { class: "cf", role: "table", "aria-label": "Confronto prezzi" },
+    el("div", { class: "cf-h", role: "row" }, el("span", { role: "columnheader" }, "Prodotto"), el("span", { role: "columnheader" }, itDate(ult.data)), el("span", { role: "columnheader" }, "Oggi"), el("span", { role: "columnheader" }, "Differenza")),
+    ...c.righe.map(riga)));
+  if (c.mancanti.length) box.append(el("details", { class: "tview" }, el("summary", null, `${c.mancanti.length} prodotti dell'ultima volta non ancora trovati oggi`),
+    el("ul", { class: "obs small" }, ...c.mancanti.map(o => el("li", null, `${prodLabel(o)} · ${prezzoS(num(o.prezzo))}`)))));
+  return box;
+}
+
+/* ---------- pagina Rilevazione ---------- */
+function repLabel(rep) { return rep === "TA/BT" ? "Banco" : "Libero servizio"; }
+function viewRileva() {
+  if (!geo.provato && !draft.catena && !draft.luogo && !draft.righe.length) setTimeout(() => riconosciLuogo(false), 0);
+  const visite = visiteQui(), ult = visite[0] || null;
+  const fileIn = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: e => { addFiles(e.target.files); e.target.value = ""; } });
+  const camIn = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: e => { addFiles(e.target.files); e.target.value = ""; } });
+  const pending = photos.filter(p => !p.done).length;
+  const rep = draft.reparto === "TA/BT" ? "TA/BT" : "LS";
+  const repBtn = (v, t, s) => el("button", { class: "rep", "aria-pressed": String(rep === v), disabled: !!busy, onclick: () => { draft.reparto = v; saveDraft(); render(); } }, el("span", { class: "t" }, t), el("span", { class: "small" }, s));
+  const status = el("div", { id: "status", class: "statusbox", "aria-live": "polite" }); paintStatus(status);
+  const started = draft.righe.length || photos.length;
+
+  const foto = el("section", { class: "panel", "aria-label": "Reparto e foto" },
+    el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, repBtn("LS", "Libero servizio", "frigo con confezioni"), repBtn("TA/BT", "Banco", "banco taglio / take away")),
+    el("div", { class: "row fotobtn" },
+      el("button", { class: "primary big", disabled: !!busy, onclick: () => camIn.click() }, "📷 Scatta foto"),
+      el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, "🖼 Scegli foto")),
+    fileIn, camIn,
+    el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione.`),
+    photos.length ? el("div", { class: "small", text: pending ? `${photos.length} foto · ${pending} da analizzare` : `${photos.length} foto analizzate` }) : null,
+    photos.length ? el("div", { class: "thumbs" }, ...photos.map((p, i) => el("figure", { class: p.done ? "done" : null },
+      el("img", { src: p.url, alt: "Foto " + (i + 1) + (p.done ? ", analizzata" : "") }),
+      el("figcaption", { class: "rp" }, p.reparto === "TA/BT" ? "Banco" : "LS"),
+      !busy && el("button", { class: "x", "aria-label": "Togli foto " + (i + 1), onclick: () => { URL.revokeObjectURL(p.url); photos.splice(i, 1); render(); } }, "✕")))) : null,
+    status);
+
+  const refs = draft.righe.length ? el("section", { class: "panel", "aria-labelledby": "ref-h" },
+    el("div", { style: "display:grid;gap:4px" }, el("h2", { id: "ref-h" }, `Referenze di oggi (${draft.righe.length})`), el("span", { class: "small muted" }, "Correggi direttamente i campi. Quelli in giallo sono stati letti con dubbio.")),
+    rowsEditor(draft, full => { saveDraft(); if (full) render(); }),
+    el("div", { class: "row" }, el("button", { class: "ghost", onclick: () => { draft.righe.push({ id: "m" + uid(), prodotto: "", reparto: draft.reparto, iva: 0.04, incerti: [] }); saveDraft(); render(); } }, "+ Aggiungi referenza a mano")),
+    draft.osservazioni.length ? el("div", { style: "display:grid;gap:6px" }, el("h3", null, "Osservazioni"), el("ul", { class: "obs" }, ...draft.osservazioni.map((o, i) => el("li", null, el("span", null, o), el("button", { class: "icon danger", "aria-label": "Togli osservazione", onclick: () => { draft.osservazioni.splice(i, 1); saveDraft(); render(); } }, "✕"))))) : null) : null;
+
+  const action = busy ? [el("button", { class: "primary", disabled: true }, "Analisi in corso…"), el("button", { onclick: () => busy?.abort() }, "Interrompi")]
+    : pending ? [el("button", { class: "primary", onclick: analyze }, `Analizza ${pending} foto`)]
+    : draft.righe.length ? [el("button", { class: "primary", onclick: saveRil }, `Salva rilevazione · ${draft.righe.length} referenze`)]
+    : null;
+
+  return [
+    el("div", { class: "row" }, el("h1", null, draft.id ? "Modifica rilevazione" : "Rilevazione"),
+      started && !busy ? (confirmReset
+        ? el("span", { class: "row", style: "margin-left:auto" }, el("span", { class: "small" }, "Cancellare foto e referenze?"), el("button", { class: "danger", onclick: () => { draft = newDraft(); photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; statusMsg = null; missing = false; confirmReset = false; geo.stato = "idle"; geo.info = null; geo.provato = false; saveDraft(); render(); } }, "Sì, ricomincia"), el("button", { onclick: () => { confirmReset = false; render(); } }, "No"))
+        : el("button", { class: "ghost", style: "margin-left:auto", onclick: () => { confirmReset = true; render(); } }, "Ricomincia")) : null),
+    el("div", { class: "top2" }, boxLuogo(), boxStorico(visite)),
+    foto,
+    boxUltima(ult),
+    boxConfronto(ult),
+    refs,
+    action ? el("div", { class: "actionbar" }, ...action) : null,
+  ];
+}
