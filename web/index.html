@@ -19,6 +19,7 @@
 <script src="vendor/chart.umd.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
+<script src="js/avvio.js"></script>
 <script src="js/backend.js"></script>
 <style>
 /* Layout: app a 5 sezioni (Nuova / Archivio / Analisi / Punti vendita / Impostazioni), colonna unica larga, tabelle scorrevoli in orizzontale su telefono */
@@ -1358,7 +1359,8 @@ function viewImpostazioni() {
 }
 
 /* ---------- account, backup e server ---------- */
-let accountEmail = null;
+let accountEmail = null, appVersion = null;
+(async () => { try { appVersion = window.__TAURI__ ? await __TAURI__.app.getVersion() : (await fetch("version.json", { cache: "no-store" }).then(r => r.json())).version; } catch {} })();
 function accountPanel() {
   if (accountEmail === null) { accountEmail = ""; Backend.user().then(u => { accountEmail = u?.email || ""; render(); }); }
   const file = el("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: async e => {
@@ -1369,7 +1371,7 @@ function accountPanel() {
   } });
   return el("section", { class: "panel", "aria-labelledby": "acc-h" },
     el("h2", { id: "acc-h" }, "Account e dati"),
-    el("div", { class: "small muted" }, accountEmail ? `Accesso come ${accountEmail}. ` : "", `Dati sul server ${new URL(Backend.server()).host}, sincronizzati tra PC e telefono.`),
+    el("div", { class: "small muted" }, accountEmail ? `Accesso come ${accountEmail}. ` : "", `Dati sul server ${new URL(Backend.server()).host}, sincronizzati tra PC e telefono. `, appVersion ? `Versione app ${appVersion}.` : ""),
     el("div", { class: "row" },
       el("button", { class: "soft", onclick: async () => {
         try { const docs = await Backend.exportAll(); await caps.downloads.save({ filename: `backup-rilevazioni-${todayISO()}.json`, data: new Blob([JSON.stringify(docs)], { type: "application/json" }) }); }

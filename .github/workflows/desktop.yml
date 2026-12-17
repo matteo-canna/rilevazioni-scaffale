@@ -1,10 +1,12 @@
-# Crea gli installer per Mac e Windows.
-# Si avvia da solo quando si pubblica un tag "v1.0.1", oppure a mano da Actions > Desktop > Run workflow.
-# Gli installer compaiono in una Release in bozza del repository.
+# Crea gli installer per Mac e Windows e pubblica la versione su GitHub Releases.
+# Parte da solo quando cambia la versione (npm run versione -- 1.2.0), oppure a mano da Actions > Desktop > Run workflow.
+# Le app installate trovano la nuova versione all'avvio (latest.json) e si aggiornano da sole.
+# Serve il segreto TAURI_SIGNING_PRIVATE_KEY (Settings > Secrets and variables > Actions).
 name: Desktop
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["src-tauri/tauri.conf.json"]
   workflow_dispatch:
 
 jobs:
@@ -35,10 +37,13 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
-          releaseName: "Rilevazioni Scaffale ${{ github.ref_type == 'tag' && github.ref_name || format('build {0}', github.run_number) }}"
-          releaseBody: "Installer per Mac (.dmg) e Windows (.exe)."
-          releaseDraft: true
+          tagName: v__VERSION__
+          releaseName: "Rilevazioni Scaffale __VERSION__"
+          releaseBody: "Installer per Mac (.dmg) e Windows (.exe). Le app già installate si aggiornano da sole all'avvio."
+          releaseDraft: false
+          includeUpdaterJson: true
           prerelease: false
           args: ${{ matrix.args }}

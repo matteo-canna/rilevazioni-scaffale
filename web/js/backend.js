@@ -107,6 +107,7 @@
     if (!started) { started = true; resolveReady(true); }
   }
   async function boot() {
+    await window.Avvio; // schermata di avvio e controllo aggiornamenti
     if (!configured) { message("App da configurare", "Inserisci l'indirizzo e la chiave del server dati nel file config.js."); resolveReady(false); return; }
     sb.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") { recovering = true; newPasswordForm(); return; }
