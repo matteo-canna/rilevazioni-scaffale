@@ -10,7 +10,7 @@
   const configured = /^https?:\/\//.test(cfg.supabaseUrl || "") && !/INSERISCI/.test(cfg.supabaseUrl + cfg.supabaseAnonKey);
   const TABLE = "documenti";
   const isTauri = !!window.__TAURI__;
-  let recovering = /type=recovery/.test(location.hash); // link "password dimenticata"
+  let recovering = /type=(recovery|invite)/.test(location.hash); // link "password dimenticata" o invito
 
   const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
