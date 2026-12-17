@@ -271,6 +271,8 @@
       .order("id", { ascending: false }).limit(limite);
     if (prima) q = q.lt("id", prima);
     if (id) q = q.eq("id", id);
+    const cli = window.Backend?.cliente?.(); // multi-cliente: solo il registro del cliente in uso
+    if (cli?.id) q = q.eq("cliente_id", cli.id);
     const { data, error } = await q;
     if (error) throw err(error.code === "42P01" || /registro_modifiche/.test(error.message || "") ? "not_configured" : "unavailable", error.message);
     return data;
