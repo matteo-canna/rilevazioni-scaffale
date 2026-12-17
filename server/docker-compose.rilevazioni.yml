@@ -1,0 +1,9 @@
+# Aggiunte di Rilevazioni Scaffale al docker compose ufficiale di Supabase self-hosted.
+# installa.sh lo copia nella cartella del progetto e lo attiva (sh run.sh config add rilevazioni).
+services:
+  functions:
+    environment:
+      # Claude API per la lettura delle foto (vuota = funzione "non ancora attiva")
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MODELLO: ${MODELLO:-}
+      EFFORT: ${EFFORT:-}

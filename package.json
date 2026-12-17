@@ -8,9 +8,15 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "web:serve": "npx --yes serve web -l 5173",
-    "versione": "node tools/versione.mjs"
+    "versione": "node tools/versione.mjs",
+    "test": "npm run controlli && npm run test:e2e",
+    "controlli": "node tools/controlli.mjs",
+    "test:e2e": "playwright test",
+    "test:db": "npx --yes supabase db start && npx --yes supabase test db",
+    "test:funzioni": "deno test --allow-all --node-modules-dir=none supabase/functions"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tauri-apps/cli": "^2"
   }
 }
