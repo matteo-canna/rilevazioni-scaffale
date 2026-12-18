@@ -31,4 +31,4 @@
 3. Iscriversi agli avvisi di modifica dei sub-responsabili di Supabase (pagina *Subprocessor List*) e conservare una copia datata dei DPA accettati (Supabase, GitHub, Anthropic).
 4. Attivare backup automatici (piano Supabase Pro o backup notturno): oggi il piano gratuito non li fa, e l'art. 32 chiede di poter ripristinare i dati.
 5. Valutare la sostituzione di Google Fonts con caratteri ospitati nell'app: oggi il browser contatta i server Google per scaricare i caratteri e trasmette l'indirizzo IP.
-6. Eseguire lo script del registro modifiche sul database (vedi [GUIDA](../GUIDA.md), sezione 9).
+6. Eseguire lo script del registro modifiche sul database (vedi [GUIDA](../GUIDA.md), sezione 10).

@@ -1,0 +1,16 @@
+# Aggiunte di Rilevazioni Scaffale al docker compose ufficiale di Supabase self-hosted.
+# installa.sh lo copia nella cartella del progetto e lo attiva (sh run.sh config add rilevazioni).
+services:
+  functions:
+    environment:
+      # Claude API per la lettura delle foto (vuota = funzione "non ancora attiva")
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MODELLO: ${MODELLO:-}
+      EFFORT: ${EFFORT:-}
+
+
+  # il pooler prova ad alzare il limite di file aperti a 10000 e, se il sistema non lo permette,
+  # si ferma (succede per esempio su GitHub Actions e su alcune VPS): lasciamo il limite di Docker
+  supavisor:
+    environment:
+      RLIMIT_NOFILE: ""
