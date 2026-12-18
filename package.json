@@ -1,7 +1,7 @@
 {
   "name": "rilevazioni-scaffale",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Rilevazioni prezzi a scaffale: app desktop (Tauri) e web app (PWA) sincronizzate con Supabase",
   "scripts": {
     "tauri": "tauri",

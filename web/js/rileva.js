@@ -36,9 +36,10 @@ function viewHome() {
   const subArc = archiveState === "loading" ? "Carico l'archivio…" : n ? `${n} ${n === 1 ? "rilevazione salvata" : "rilevazioni salvate"}` : "Nessuna rilevazione salvata";
   return [
     el("h1", { class: "vh" }, "Rilevazioni Scaffale"),
+    Backend.clienti().length > 1 && Backend.cliente() ? el("p", { class: "small muted", style: "margin:0 0 8px" }, "Cliente: ", el("strong", null, Backend.cliente().nome)) : null,
     el("div", { class: "home" },
-      el("a", { class: "hbtn primary", href: "#rileva" }, icona("foto"), el("span", { class: "hb-t" }, "Rilevazione"), el("span", { class: "hb-s" }, subRil)),
-      el("a", { class: "hbtn", href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc)))
+      Backend.puo("salvare") ? el("a", { class: "hbtn primary", href: "#rileva" }, icona("foto"), el("span", { class: "hb-t" }, "Rilevazione"), el("span", { class: "hb-s" }, subRil)) : null,
+      el("a", { class: "hbtn" + (Backend.puo("salvare") ? "" : " primary"), href: "#archivio" }, icona("archivio"), el("span", { class: "hb-t" }, "Archivio"), el("span", { class: "hb-s" }, subArc)))
   ];
 }
 
@@ -295,6 +296,7 @@ function repLabel(v) { const n = repNorm(v); return n === "TA/BT" ? "Banco tagli
 function repCorto(v) { const n = repNorm(v); return n === "TA/BT" ? "BT/TA" : n; }
 function repStesso(a, b) { const x = repNorm(a), y = repNorm(b); return x === y || (x === "TA/BT" && y !== "LS") || (y === "TA/BT" && x !== "LS"); }
 function viewRileva() {
+  if (!Backend.puo("salvare")) return [el("h1", null, "Rilevazione"), el("p", { class: "muted" }, "Il tuo ruolo è di sola lettura: puoi consultare ed esportare l'archivio, ma non fare nuove rilevazioni."), el("a", { href: "#archivio" }, "Vai all'archivio")];
   if (!geo.provato && !draft.catena && !draft.luogo && !draft.righe.length) setTimeout(() => riconosciLuogo(false), 0);
   const visite = visiteQui(), ult = visite[0] || null;
   const fileIn = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: e => { addFiles(e.target.files); e.target.value = ""; } });
@@ -571,7 +573,7 @@ function viewAccount() {
       el("button", { class: "soft", onclick: async () => {
         try { const docs = await Backend.exportAll(); await caps.downloads.save({ filename: `backup-rilevazioni-${todayISO()}.json`, data: new Blob([JSON.stringify(docs)], { type: "application/json" }) }); }
         catch { toast("Backup non riuscito: serve la connessione"); } } }, "Scarica backup completo"),
-      el("button", { class: "soft", onclick: () => file.click() }, "Importa backup…"), file));
+      Backend.puo("importare") ? el("button", { class: "soft", onclick: () => file.click() }, "Importa backup…") : null, file));
 
   const pubbl = infoVersione.data ? new Date(infoVersione.data).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
   const app = el("section", { class: "panel", "aria-labelledby": "ap-h" },

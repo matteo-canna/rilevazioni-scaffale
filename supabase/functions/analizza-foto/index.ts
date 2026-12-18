@@ -5,7 +5,7 @@
 //                       solo così foto e risposte non sono usate per l'addestramento)
 //   ANTHROPIC_API_KEY → usa la Claude API
 // Se ci sono entrambe, FORNITORE ("gemini" o "claude") sceglie quale usare; altrimenti vince Gemini.
-// Solo gli utenti in public.utenti_autorizzati possono usarla.
+// Solo responsabili e rilevatori di un cliente (funzione autorizzato() nel database) possono usarla.
 import Anthropic from "npm:@anthropic-ai/sdk@1.21.0";
 
 const CORS = {

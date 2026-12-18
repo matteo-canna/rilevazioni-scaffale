@@ -77,6 +77,6 @@ jobs:
           set -euo pipefail
           for nome in $FUNZIONI; do
             [ -d "supabase/functions/$nome" ] || { echo "::error::Non trovo la funzione $nome"; exit 1; }
-            supabase functions deploy "$nome" --project-ref "$PROGETTO" --use-api
+            supabase functions deploy "$nome" --project-ref "$PROGETTO" --use-api --yes
             echo "- ✅ funzione \`$nome\` ripubblicata" >> "$GITHUB_STEP_SUMMARY"
           done
