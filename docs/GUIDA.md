@@ -42,7 +42,7 @@ Il codice è nel repository GitHub `matteo-canna/rilevazioni-scaffale`. Serve pe
 2. **Get API key > Create API key** sul progetto che ha la fatturazione attiva. **Importante**: solo con la fatturazione attiva Google non usa foto e risposte per addestrare i modelli, ed è l'unico modo ammesso per un'app usata nell'Unione Europea. Una chiave di un progetto senza fatturazione non va usata.
 3. In Supabase, **Edge Functions**: apri `analizza-foto` (o, se non c'è, **Deploy a new function > Via editor** con nome `analizza-foto`), incolla il contenuto di `supabase/functions/analizza-foto/index.ts` e premi **Deploy**.
 4. **Edge Functions > Secrets**: aggiungi `GEMINI_API_KEY` con la chiave del punto 2.
-   - Facoltativo: `MODELLO_GEMINI` per scegliere il modello. Predefinito `gemini-4-carbon`: in una prova su 18 foto di scaffale ha letto giuste tutte le referenze, a circa 0,32 $ a rilevazione. `gemini-3.8-flash` costa circa 4 volte meno ma ha sdoppiato una referenza.
+   - Facoltativo: `MODELLO_GEMINI` per scegliere il modello. Predefinito `gemini-3.8-flash`: economico (circa 0,07 $ a rilevazione da 18 foto, il doppio dal 1° gennaio 2027) e in una prova su foto di scaffale ha letto giusti tutti i prezzi, ma una volta ha sdoppiato una referenza: controllate le righe prima di salvare. `gemini-4-carbon` non ha sbagliato nulla e costa circa 4 volte di più.
 
 ### Claude API
 

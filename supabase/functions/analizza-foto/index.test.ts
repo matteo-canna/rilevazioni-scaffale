@@ -138,7 +138,7 @@ Deno.test("analizza-foto", async (t) => {
       assertEquals(r.json.modello, "gemini-test");
       const inviata = stato.richiesteGemini.at(-1)!;
       assertEquals(inviata.chiave, "chiave-gemini");
-      assertMatch(inviata.url, /gemini-4-carbon:generateContent$/);
+      assertMatch(inviata.url, /gemini-3\.8-flash:generateContent$/);
       const parti = (inviata.body as { contents: { parts: Record<string, unknown>[] }[] }).contents[0].parts;
       assertEquals(parti.map(p => Object.keys(p)[0]), ["inline_data", "inline_data", "text"]);
 
@@ -150,7 +150,7 @@ Deno.test("analizza-foto", async (t) => {
       stato.gemini = risposta("Non riesco a leggere.");
       assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "invalid_json");
       assertEquals(stato.errori.length, prima + 1);
-      assertMatch(JSON.stringify(stato.errori.at(-1)), /gemini-4-carbon/);
+      assertMatch(JSON.stringify(stato.errori.at(-1)), /gemini-3\.8-flash/);
     });
 
     await t.step("errori della Gemini API tradotti per l'app", async () => {

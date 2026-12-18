@@ -14,7 +14,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const MODELLO = Deno.env.get("MODELLO") || "claude-opus-5-5";
-const MODELLO_GEMINI = Deno.env.get("MODELLO_GEMINI") || "gemini-4-carbon";
+const MODELLO_GEMINI = Deno.env.get("MODELLO_GEMINI") || "gemini-3.8-flash";
 const GEMINI_URL = (Deno.env.get("GEMINI_BASE_URL") || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
 const EFFORT = Deno.env.get("EFFORT") || "medium";
 const TIPI = new Set(["image/jpeg", "image/png", "image/webp"]);
