@@ -88,6 +88,17 @@ Supabase gratuito mette in pausa il progetto dopo 7 giorni senza uso. Il workflo
 
 Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivio occupa circa 1 MB), backup automatici non inclusi. Per sicurezza, scarica ogni tanto **Impostazioni > Scarica backup completo**.
 
+### Aggiornare il database e le funzioni dopo una modifica
+
+Quando una modifica porta una nuova migrazione (`supabase/migrations/`) o cambia una funzione server
+(`supabase/functions/`), va applicata anche al Supabase attuale. Lo fa il workflow **Pubblica su Supabase**
+(Actions > Pubblica su Supabase > Run workflow): si scrivono i nomi dei file di migrazione e delle funzioni.
+
+Serve una volta sola un token: su [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)
+**Generate new token**, poi nel repository **Settings > Secrets and variables > Actions > New repository secret**
+con nome `SUPABASE_ACCESS_TOKEN`. Il token si può revocare quando si vuole dalla stessa pagina di Supabase.
+In alternativa si fa a mano: il file SQL si incolla nel **SQL Editor**, la funzione si aggiorna da **Edge Functions**.
+
 ## 8. Passare al vostro server privato
 
 Tutto il necessario è nella cartella `server/`: installazione di Supabase self-hosted con HTTPS, spostamento di
