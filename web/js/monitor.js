@@ -8,19 +8,20 @@
    backend.js chiama Monitor.collega(invia) dopo l'accesso. */
 (function () {
   "use strict";
-  const MAX_SESSIONE = 30, MAX_CODA = 50, CHIAVE = "ril-errori";
+  const MAX_SESSIONE = 30, MAX_CODA = 50;
+  let key;
   const ESTENSIONE = /(chrome|moz|safari|safari-web|ms-browser)-extension:\/\//i;
   const IGNORA = [/^Script error\.?$/i, /ResizeObserver loop/i, ESTENSIONE, /AbortError/i];
   // errori nati in un'estensione del browser (traduttori, password manager...): non sono dell'app
   const daEstensione = d => [d?.file, String(d?.stack || "").split("\n").find(r => /:\d+:\d+\)?\s*$/.test(r))].some(x => ESTENSIONE.test(x || ""));
   let coda = [];
-  try { coda = JSON.parse(localStorage.getItem(CHIAVE)) || []; } catch {}
+
   const visti = new Set();
   let invia = null, contati = 0, inInvio = false, versione = null;
 
   const taglia = (s, n) => { s = String(s ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const pulisci = s => taglia(s, 4000).replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]");
-  const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify(coda.slice(-MAX_CODA))); } catch {} };
+  const salva = () => { if (!key) return; try { localStorage.setItem(key, JSON.stringify(coda.slice(-MAX_CODA))); } catch {} };
   const testo = x => x instanceof Error ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })();
 
   function registra(tipo, messaggio, dettagli) {
@@ -36,7 +37,7 @@
       tipo: taglia(tipo, 40),
       messaggio: taglia(m, 1000),
       dettagli: d,
-      pagina: taglia(location.hash || "#home", 200),
+      pagina: /^#(home|archivio|rileva|account|negozi|analisi|impostazioni|listino)$/.test(location.hash) ? location.hash : "#home",
       versione: versione || localStorage.getItem("ril-versione") || null,
       agente: taglia(navigator.userAgent, 400),
       quando: new Date().toISOString(),
@@ -68,7 +69,17 @@
 
   window.Monitor = {
     /** fn(righe) salva le righe sul server; deve lanciare un errore se non ci riesce */
-    collega(fn) { invia = fn; svuota(); },
+    collega(fn) {
+      if (!key && window.Backend?.scope?.()) {
+        key = window.Backend.scope() + ":errori";
+        try {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(saved)) coda = [...saved,...coda].slice(-MAX_CODA);
+        } catch { /* mantiene gli eventi raccolti in memoria */ }
+        salva();
+      }
+      invia = fn; svuota();
+    },
     imposta(info) { if (info?.versione) versione = String(info.versione); },
     registra: (tipo, messaggio, dettagli) => registra(tipo || "segnalazione", messaggio, dettagli),
     inAttesa: () => coda.length,

@@ -1,9 +1,10 @@
+import { fileURLToPath } from "node:url";
 // Server statico minimo per i test: serve la cartella web/ come farebbe GitHub Pages.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
-const ROOT = new URL("../web/", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../web/", import.meta.url));
 const PORT = Number(process.env.PORT || 5174);
 const TIPI = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 

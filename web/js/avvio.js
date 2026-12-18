@@ -2,7 +2,7 @@
    - App Mac/Windows (Tauri): controlla l'ultima versione pubblicata su GitHub; se c'e' la scarica,
      la installa e riavvia l'app gia' aggiornata.
    - Web app (iPhone/browser): confronta web/version.json con la versione in uso; se e' cambiata
-     svuota la copia offline e ricarica i file nuovi.
+     aggiorna la copia offline e ricarica i file nuovi.
    Senza rete, o se il controllo non risponde, l'app si avvia con la versione presente.
    window.Avvio e' una promessa: backend.js aspetta che finisca prima di mostrare l'accesso. */
 (function () {
@@ -95,8 +95,8 @@
     stato(`Aggiorno alla versione ${v}…`);
     try {
       await Promise.all(FILE.map(f => fetch(f, { cache: "reload" }).catch(() => {})));
-      if ("caches" in window) await Promise.all((await caches.keys()).map(k => caches.delete(k)));
-      const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+
+      const regs = (await navigator.serviceWorker?.getRegistrations?.() || []).filter(r => r.scope === new URL("./", location.href).href);
       await Promise.all(regs.map(r => r.update().catch(() => {})));
     } catch {}
     location.reload();

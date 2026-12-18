@@ -36,7 +36,7 @@ async function portaLibera() { const l = Deno.listen({ port: 0 }); const p = (l.
 async function avviaFunzione() {
   const porta = await portaLibera();
   const proc = new Deno.Command(Deno.execPath(), {
-    args: ["run", "--node-modules-dir=none", "--allow-net", "--allow-env", "--quiet", new URL("./index.ts", import.meta.url).pathname],
+    args: ["run", "--node-modules-dir=none", "--allow-net", "--allow-env", "--quiet", new URL("./index.ts", import.meta.url).href],
     env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${porta}`, SUPABASE_URL: base, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "chiave-servizio" },
     stdout: "null", stderr: "null",
   }).spawn();

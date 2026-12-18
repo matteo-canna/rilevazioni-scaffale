@@ -6,6 +6,7 @@
 #   funzioni    funzione "analizza-foto" con Claude API finta
 name: Test
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +28,7 @@ jobs:
         with:
           node-version: 22
       - run: node tools/controlli.mjs
+      - run: node --test tests/release.test.mjs
 
   interfaccia:
     runs-on: ubuntu-latest

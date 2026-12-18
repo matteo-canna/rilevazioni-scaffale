@@ -96,43 +96,62 @@
   }
 
   /* ---------------- clienti e ruoli ---------------- */
-  const CLIENTI = "ril-clienti", SCELTO = "ril-cliente";
-  let clienti = lsGet(CLIENTI) || [];   // [{ id, nome, ruolo }]
+  let CLIENTI, SCELTO, owner, scope, clienti = [];
+  function identify(id) {
+    if (!id || (owner && owner !== id)) { location.reload(); return false; }
+    owner = id;
+    const prefix = "ril:" + cfg.supabaseUrl + ":" + id + ":";
+    CLIENTI = prefix + "clienti"; SCELTO = prefix + "scelto";
+    clienti = lsGet(CLIENTI) || [];
+    scegli();
+    return true;
+  }
   let attuale = null;                    // cliente in uso; null = database senza clienti (versione precedente)
   let legacy = false;
   const RUOLI = { amministratore: "Amministratore", responsabile: "Responsabile", rilevatore: "Rilevatore", lettura: "Sola lettura" };
   function scegli() {
-    const id = lsGet(SCELTO) || attuale?.id; // mai cambiare cliente di nascosto mentre si lavora
+    const id = attuale?.id || lsGet(SCELTO); // mai cambiare cliente di nascosto mentre si lavora
     attuale = clienti.find(c => c.id === id) || clienti[0] || null;
   }
-  scegli(); // senza rete vale l'ultimo elenco salvato
+
   async function caricaClienti() {
     const { data, error } = await sb.rpc("miei_clienti");
+    if (started && !error && !data?.some(c => c.id === cid())) {
+      location.reload(); throw err("scope");
+    }
     if (error) {
-      if (error.code === "PGRST202" || /miei_clienti/.test(error.message || "")) { legacy = true; return "legacy"; }
+      if (error.code === "PGRST202") { attuale = null; legacy = true; return "legacy"; }
       return "offline"; // senza rete si usa l'elenco salvato
     }
-    clienti = data || []; lsSet(CLIENTI, clienti); scegli();
+    legacy = false; lsSet(CLIENTI + ":legacy", false); clienti = data || []; lsSet(CLIENTI, clienti); scegli();
     return clienti.length ? "ok" : "nessuno";
   }
   function sceltaCliente() {
     gate(h("div", { class: "card" },
       h("h1", { text: "Scegli il cliente" }),
-      ...clienti.map(c => h("button", { type: "button", onclick: () => { lsSet(SCELTO, c.id); scegli(); entra(); } }, `${c.nome} · ${RUOLI[c.ruolo] || c.ruolo}`)),
+      ...clienti.map(c => h("button", { type: "button", onclick: () => { lsSet(SCELTO, c.id); attuale = c; entra(); } }, `${c.nome} · ${RUOLI[c.ruolo] || c.ruolo}`)),
       h("button", { type: "button", class: "link", text: "Esci", onclick: () => logout() })));
   }
 
   /* ---------------- avvio e sessione ---------------- */
   let resolveReady; const ready = new Promise(r => resolveReady = r);
   let started = false;
-  async function afterLogin() {
+  async function afterLogin(session) {
+    const id = (session?.user || await user())?.id;
+    if (started) { if (owner !== id) location.reload(); return; }
+    if (!identify(id)) return;
     const esito = await caricaClienti();
+    if (esito === "offline" && !attuale && !lsGet(CLIENTI + ":legacy")) {
+      return message("Accesso da verificare", "Collegati alla rete per il primo accesso.", h("button", {text:"Riprova", onclick: () => location.reload()}));
+    }
+    legacy = esito === "legacy" || (esito === "offline" && !attuale);
     if (esito === "legacy") {
       const { data, error } = await sb.rpc("autorizzato");
-      if (!error && data === false) return nonAbilitato();
+      if (error || data !== true) return nonAbilitato();
+      lsSet(CLIENTI + ":legacy", true);
     }
     if (esito === "nessuno") return nonAbilitato();
-    if (!legacy && clienti.length > 1 && !lsGet(SCELTO) && !started) return sceltaCliente();
+    if (!legacy && clienti.length > 1 && !clienti.some(c => c.id === lsGet(SCELTO)) && !started) return sceltaCliente();
     entra();
   }
   function nonAbilitato() {
@@ -142,6 +161,10 @@
   function entra() {
     // senza rete si entra comunque con i dati in cache
     if (attuale) lsSet(SCELTO, attuale.id);
+    scope = CLIENTI + ":" + (cid() || "legacy");
+    PENDING = scope + ":pending";
+    try { loadPending(); } catch { return message("Archivio locale non leggibile", "Conserva i dati del browser e contatta l’assistenza.", h("button", {text:"Esci", onclick: logout})); }
+    syncBadge();
     gate(null);
     if (!started) { started = true; resolveReady(true); }
   }
@@ -150,16 +173,19 @@
     if (!configured) { message("App da configurare", "Inserisci l'indirizzo e la chiave del server dati nel file config.js."); resolveReady(false); return; }
     sb.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") { recovering = true; newPasswordForm(); return; }
-      if (event === "SIGNED_IN" && session && !recovering) afterLogin();
+      if (event === "SIGNED_IN" && session && !recovering) afterLogin(session);
       if (event === "SIGNED_OUT") { if (started) location.reload(); else loginForm(); }
       if (event === "TOKEN_REFRESHED") resubscribeAll();
     });
     const { data } = await sb.auth.getSession();
     if (recovering) { if (data.session) newPasswordForm(); return; }
-    if (data.session) afterLogin(); else loginForm();
+    if (data.session) afterLogin(data.session); else loginForm();
   }
   async function logout() {
-    for (const k of Object.keys(localStorage)) if (k.startsWith("ril-cache:") || k === CLIENTI || k === SCELTO) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith("ril-cache:" + CLIENTI + ":") || k === CLIENTI || k === SCELTO || k === CLIENTI + ":legacy") localStorage.removeItem(k);
+    }
+    for (const c of cols.values()) clearTimeout(c.timer);
     await sb.auth.signOut();
   }
   async function user() { const { data } = await sb.auth.getSession(); return data.session?.user || null; }
@@ -169,22 +195,45 @@
   /* ---------------- database: collezioni sincronizzate ---------------- */
   const cols = new Map();      // nome -> { docs: Map(id -> dati), listeners: Set, live: bool }
   let channel = null;
-  const PENDING = "ril-pending";
-  let pending = lsGet(PENDING) || [];
-
+  let PENDING, pending = [];
   const cid = () => attuale?.id || null;
-  const cacheKey = name => "ril-cache:" + (cid() ? cid() + ":" : "") + name;
+  const cacheKey = name => "ril-cache:" + scope + ":" + name;
+  function loadPending() {
+    const rows = JSON.parse(localStorage.getItem(PENDING) || "[]");
+    if (!Array.isArray(rows) || rows.some(p => p.owner !== owner || p.cli !== cid())) throw err("scope");
+    pending = rows;
+  }
+  function commit(rows) {
+    try { localStorage.setItem(PENDING, JSON.stringify(rows)); }
+    catch { throw err("storage"); }
+    pending = rows;
+    syncBadge();
+  }
+  let serial = Promise.resolve();
+  function locked(fn) {
+    const run = () => { loadPending(); return fn(); };
+    const task = () => navigator.locks ? navigator.locks.request(PENDING, run) : run();
+    const result = serial.then(task, task);
+    serial = result.catch(() => {});
+    return result;
+  }
   const perCliente = q => cid() ? q.eq("cliente_id", cid()) : q;
   function col(name) {
     let c = cols.get(name);
     if (!c) {
       const cached = lsGet(cacheKey(name));
-      c = { name, docs: new Map(cached ? Object.entries(cached) : []), listeners: new Set(), live: false, hasCache: !!cached };
+      c = { name, docs: new Map(Object.entries(cached?.docs || {})), revisions: new Map(Object.entries(cached?.revisions || {})), generation: 0, listeners: new Set(), live: false, hasCache: !!cached || pending.some(p => p.col === name) };
       cols.set(name, c);
     }
     return c;
   }
-  function persist(c) { lsSet(cacheKey(c.name), Object.fromEntries(c.docs)); }
+  function persist(c) {
+    c.generation++;
+    clearTimeout(c.timer);
+    c.timer = setTimeout(() => {
+      if (started) lsSet(cacheKey(c.name), {docs: Object.fromEntries(c.docs), revisions: Object.fromEntries(c.revisions)});
+    }, 100);
+  }
   function emit(c) {
     const docs = [...c.docs].map(([id, d]) => ({ id, data: () => structuredClone(d) }));
     const snap = { docs, metadata: { fromCache: !c.live } };
@@ -194,14 +243,37 @@
     for (const p of pending) if (p.col === c.name && (p.cli || null) === cid()) { if (p.op === "set") c.docs.set(p.id, p.data); else c.docs.delete(p.id); }
   }
 
-  async function fetchCol(c) {
-    const all = new Map();
+  function fetchCol(c) {
+    if (!c.loading) c.loading = readCol(c).finally(() => { c.loading = null; });
+    return c.loading;
+  }
+  async function readCol(c) {
+    const generation = c.generation, all = new Map(), revisions = new Map();
+    // Per archivi grandi confronta prima le revisioni. L'elenco degli ID rileva anche le eliminazioni.
+    const incremental = c.live && c.docs.size >= 500 && !pending.some(p => p.col === c.name);
+    const changed = [];
+    const select = fields => perCliente(sb.from(TABLE).select(fields).eq("collezione", c.name));
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await perCliente(sb.from(TABLE).select("id,dati").eq("collezione", c.name)).order("id").range(from, from + 999);
+      const { data, error } = await select(incremental ? "id,aggiornato" : "id,dati,aggiornato").order("id").range(from, from + 999);
       if (error) throw error;
-      for (const r of data) all.set(r.id, r.dati);
+      for (const r of data) {
+        if (incremental && (!r.aggiornato || c.revisions.get(r.id) !== r.aggiornato || !c.docs.has(r.id))) {
+          changed.push(r.id);
+          continue;
+        }
+        all.set(r.id, incremental ? c.docs.get(r.id) : r.dati);
+        revisions.set(r.id, r.aggiornato);
+      }
       if (data.length < 1000) break;
     }
+    for (let i = 0; i < changed.length; i += 100) {
+      const {data,error} = await select("id,dati,aggiornato").in("id",changed.slice(i,i+100));
+      if (error) throw error;
+      for (const r of data) { all.set(r.id,r.dati); revisions.set(r.id,r.aggiornato); }
+    }
+    if (generation !== c.generation) return readCol(c);
+    if (incremental && !changed.length && all.size === c.docs.size) return;
+    c.revisions = revisions;
     c.docs = all; applyPendingTo(c); c.live = true; persist(c); emit(c);
   }
   function refreshAll() {
@@ -215,7 +287,8 @@
         const row = payload.eventType === "DELETE" ? payload.old : payload.new;
         if (cid() && row?.cliente_id && row.cliente_id !== cid()) return;
         const c = cols.get(row?.collezione); if (!c) return;
-        if (payload.eventType === "DELETE") c.docs.delete(row.id); else c.docs.set(row.id, row.dati);
+        if (payload.eventType === "DELETE") { c.docs.delete(row.id); c.revisions.delete(row.id); }
+        else { c.docs.set(row.id, row.dati); c.revisions.set(row.id, row.aggiornato); }
         applyPendingTo(c); persist(c); emit(c);
       })
       .subscribe(status => {
@@ -230,41 +303,126 @@
   function syncBadge() {
     let b = document.getElementById("bk-sync");
     if (!pending.length) { b?.remove(); return; }
-    if (!b) { b = h("div", { id: "bk-sync", role: "status" }); document.body.append(b); }
-    b.textContent = pending.length === 1 ? "1 modifica in attesa di rete" : pending.length + " modifiche in attesa di rete";
+    if (!b) {
+      b = h("button", { id: "bk-sync", type: "button", "aria-live": "polite", onclick: reviewQueue });
+      document.body.append(b);
+    }
+    const blocked = pending.filter(p => p.reason).length;
+    b.textContent = blocked ? blocked + " da risolvere · Apri" :
+      pending.length === 1 ? "1 modifica in attesa di rete" : pending.length + " modifiche in attesa di rete";
+  }
+  function reviewQueue() {
+    const dlg = h("dialog", { "aria-label": "Modifiche locali", style:"max-width:min(90vw,540px);max-height:85vh;overflow:auto" });
+    const close = () => dlg.close();
+    dlg.addEventListener("close", () => dlg.remove());
+    dlg.append(h("h2", {text:"Modifiche locali"}),
+      h("p", {text:"Scarica le copie prima di scartarle. In caso di conflitto confrontale con la versione del server e reinserisci le modifiche."}),
+      h("button", {text:"Riprova invio", onclick: () => { close(); flushPending(true); }}),
+      h("button", {text:"Esporta copie", onclick: () => downloads.save({filename:"modifiche-locali.json", data:new Blob([JSON.stringify(pending)], {type:"application/json"})}).catch(() => alert("Esportazione non riuscita"))}),
+      h("button", {text:"Chiudi", onclick:close}));
+    for (const p of pending) {
+      const row = h("p", {text:[p.data?.catena, p.data?.luogo, p.id, p.op === "delete" ? "Eliminazione" : "Salvataggio", p.reason || "In attesa"].filter(Boolean).join(" · ")});
+      if (p.reason) row.append(h("button", {text:"Scarta copia locale", onclick: async () => {
+        if (!navigator.onLine || !confirm("Rimuovere questa modifica locale e ricaricare il dato dal server?")) return;
+        try {
+          await locked(async () => {
+            const c = col(p.col);
+            await fetchCol(c);
+            commit(pending.filter(x => x.token !== p.token));
+            c.live = false;
+            localStorage.removeItem(cacheKey(c.name));
+            clearTimeout(c.timer);
+            await fetchCol(c);
+          });
+          close();
+        } catch { alert("Verifica la connessione e riprova"); }
+      }}));
+      dlg.append(row);
+    }
+    document.body.append(dlg); dlg.showModal();
   }
   const isNetErr = e => !navigator.onLine || e instanceof TypeError || /fetch|network|Failed to/i.test(String(e?.message || e));
   async function send(p) {
-    const q = sb.from(TABLE), cli = p.cli || null;
-    if (cli && legacy) return; // modifica di un cliente su un database senza clienti: non applicabile
-    const { error } = p.op === "set"
-      ? await q.upsert(cli ? { cliente_id: cli, collezione: p.col, id: p.id, dati: p.data } : { collezione: p.col, id: p.id, dati: p.data }, { onConflict: cli ? "cliente_id,collezione,id" : "collezione,id" })
-      : await (cli ? q.delete().eq("cliente_id", cli) : q.delete()).eq("collezione", p.col).eq("id", p.id);
-    if (error) throw error;
-  }
-  let flushing = false;
-  async function flushPending() {
-    if (flushing || !pending.length) return; flushing = true;
-    try {
-      while (pending.length) {
-        try { await send(pending[0]); } catch (e) { if (isNetErr(e)) break; console.error("Modifica scartata dal server", e); }
-        pending.shift(); lsSet(PENDING, pending); syncBadge();
-      }
-    } finally { flushing = false; }
-  }
-  async function write(p) {
-    const c = col(p.col); p.cli = cid();
-    try { await send(p); }
-    catch (e) {
-      if (!isNetErr(e)) {
-        if (e?.code === "42501" || /row-level security/i.test(e?.message || "")) throw err("invalid_argument", "permesso negato");
-        throw err("unavailable", e?.message);
-      }
-      pending.push(p); lsSet(PENDING, pending); syncBadge();
+    if (p.owner !== owner || p.cli !== cid() || scope !== CLIENTI + ":" + (cid() || "legacy")) throw err("scope");
+    if (!navigator.onLine) throw err("offline");
+    if ((await user())?.id !== owner) throw err("scope");
+    const q = sb.from(TABLE);
+    const key = { ...(p.cli ? {cliente_id:p.cli} : {}), collezione:p.col, id:p.id };
+    // Il filtro sulla revisione e la scrittura sono una singola operazione Postgres.
+    let request;
+    if (p.base) {
+      request = p.op === "delete" ? q.delete() : q.update({dati:p.data});
+      for (const [k,v] of Object.entries(key)) request = request.eq(k,v);
+      request = request.eq("aggiornato",p.base);
+    } else {
+      if (p.op === "delete") throw err("conflict");
+      request = q.insert({...key, dati:p.data});
     }
-    if (p.op === "set") c.docs.set(p.id, p.data); else c.docs.delete(p.id);
+    const { data, error } = await request.select("id,aggiornato");
+    if (error?.code === "23505" || (!error && !data?.length)) throw err("conflict");
+    if (error) throw error;
+    const c = col(p.col);
+    if (p.op === "delete") c.revisions.delete(p.id);
+    else c.revisions.set(p.id,data[0].aggiornato);
+  }
+  function apply(c,p) {
+    if (p.op === "set") c.docs.set(p.id,p.data); else c.docs.delete(p.id);
     persist(c); emit(c);
   }
+  const reason = e => e.code === "conflict" ? "Versione sul server cambiata" :
+    e.code === "42501" ? "Permesso negato" : "Invio non confermato";
+  function flushPending(retry = false) {
+    if (!started) return;
+    return locked(async () => {
+      for (const p of [...pending]) {
+        if (p.reason && !retry) continue;
+        try { await send(p); }
+        catch (e) {
+          if (isNetErr(e)) break;
+          commit(pending.map(x => x === p ? {...p,reason:reason(e)} : x));
+          continue;
+        }
+        commit(pending.filter(x => x !== p));
+        apply(col(p.col),p);
+      }
+    }).catch(() => alert("Coda locale non aggiornata. Conserva una copia delle modifiche."));
+  }
+  function write(p) {
+    const c = col(p.col);
+    p.cli = cid(); p.owner = owner; p.token = crypto.randomUUID();
+    if (p.base === undefined) p.base = c.revisions.get(p.id) || null;
+    return locked(async () => {
+      // Una sola versione locale per documento, con la revisione originale.
+      const prev = pending.find(x => x.col === p.col && x.id === p.id);
+      if (prev) {
+        p.base = prev.base;
+        if (prev.reason) throw err("conflict");
+        if (!p.base && p.op === "delete") {
+          commit(pending.filter(x => x !== prev)); apply(c,p); return {local:true};
+        }
+      }
+      let local = false;
+      try { await send(p); }
+      catch (e) {
+        if (!isNetErr(e)) {
+          if (e.code === "42501") throw err("invalid_argument","permesso negato");
+          throw e;
+        }
+        commit([...pending.filter(x => x !== prev),p]);
+        local = true;
+      }
+      if (!local && prev) commit(pending.filter(x => x !== prev));
+      apply(c,p);
+      return {local};
+    });
+  }
+  addEventListener("storage", event => {
+    if (started && event.key === PENDING) {
+      loadPending(); syncBadge();
+      for (const c of cols.values()) { c.live = false; applyPendingTo(c); emit(c); }
+      refreshAll();
+    }
+  });
 
   const db = {
     collection(name) {
@@ -279,8 +437,8 @@
         },
         doc(id) {
           return {
-            set: data => sola() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "set", data: JSON.parse(JSON.stringify(data)) }),
-            delete: () => !puoEliminare() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "delete" }),
+            set: (data, base) => sola() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "set", base, data: JSON.parse(JSON.stringify(data)) }),
+            delete: base => !puoEliminare() ? Promise.reject(err("invalid_argument", "permesso negato")) : write({ col: name, id: String(id), op: "delete", base }),
           };
         },
       };
@@ -302,11 +460,29 @@
     return out;
   }
   async function importAll(docs) {
-    const rows = docs.filter(d => d && d.collection && d.id && d.data).map(d => ({ ...(cid() ? { cliente_id: cid() } : {}), collezione: String(d.collection), id: String(d.id), dati: d.data }));
-    for (let i = 0; i < rows.length; i += 200) {
-      const { error } = await sb.from(TABLE).upsert(rows.slice(i, i + 200), { onConflict: cid() ? "cliente_id,collezione,id" : "collezione,id" });
+    if (!Array.isArray(docs) || !docs.length || pending.length || !window.Backend.puo("importare")) throw err("invalid_backup");
+    const seen = new Set();
+    const rows = docs.map(d => {
+      if (!["config","rilevazioni","ean"].includes(d?.collection) || typeof d.id !== "string" || !d.id.trim() ||
+          !d.data || typeof d.data !== "object" || Array.isArray(d.data) ||
+          (d.collection === "rilevazioni" && (!Array.isArray(d.data.righe) || !/^\d{4}-\d{2}-\d{2}$/.test(d.data.data) ||
+          d.data.righe.some(r => !r || typeof r !== "object" || Array.isArray(r))))) throw err("invalid_backup");
+      if (d.collection === "config" && ["nomi","negozi","listino","listino-precedente","giri"].includes(d.id)) {
+        if (!Array.isArray(d.data.voci) || d.data.voci.some(x => !x || typeof x !== "object" || Array.isArray(x) ||
+          (d.id === "nomi" && typeof x.nome !== "string"))) throw err("invalid_backup");
+      }
+      const key = d.collection + ":" + d.id;
+      if (seen.has(key)) throw err("invalid_backup");
+      seen.add(key);
+      return { ...(cid() ? { cliente_id: cid() } : {}), collezione: d.collection, id: d.id, dati: d.data };
+    });
+    // Un'unica richiesta PostgREST, quindi una sola transazione anche oltre le 200 righe.
+    await locked(async () => {
+      if (pending.length || (await user())?.id !== owner) throw err("invalid_backup");
+      const {error} = await sb.from(TABLE).upsert(rows, {onConflict:cid() ? "cliente_id,collezione,id" : "collezione,id"});
       if (error) throw error;
-    }
+      for (const c of cols.values()) c.generation++;
+    });
     refreshAll();
     return rows.length;
   }
@@ -408,6 +584,8 @@
 
   window.Backend = {
     ready, configured, isTauri,
+    scope: () => scope, pendingCount: () => pending.length,
+    revision: (name,id) => col(name).revisions.get(id) || null,
     use: name => ({ db, sample, downloads })[name] || null,
     user, logout, updateProfile, changePassword, exportAll, importAll, registro,
     server: () => cfg.supabaseUrl,

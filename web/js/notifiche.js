@@ -11,8 +11,8 @@
 const NT_DEF = { promemoria: "giorno", ora: 7, reportSettimanale: true, giornoReport: 1, reportMensile: true, formatoPdf: true, formatoXlsx: true, avvisi: true, soglia: 5, avvisiPromo: true, filtro: "", escludi: "" };
 const NT_GIORNI_AVVISI = 30; // gli avvisi prezzi riguardano le rilevazioni degli ultimi 30 giorni
 let ntCfg = null, ntAperto = false;
-const ntLette = new Set(lsGet("ril-notifiche-lette") || []);
-const ntMostrate = new Set(lsGet("ril-notifiche-mostrate") || []);
+const ntLette = new Set();
+const ntMostrate = new Set();
 const ntSalvaSet = (k, set) => lsSet(k, [...set].slice(-400));
 const ntImp = () => ({ ...NT_DEF, ...(ntCfg || {}) });
 const ntGiorno = iso => ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"][(new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7];
@@ -274,6 +274,8 @@ function pannelloNotifiche() {
 }
 (async () => {
   await ready; if (!caps.db) return;
+  for (const id of lsGet("ril-notifiche-lette") || []) ntLette.add(id);
+  for (const id of lsGet("ril-notifiche-mostrate") || []) ntMostrate.add(id);
   caps.db.collection("config").onSnapshot(snap => { for (const d of snap.docs) if (d.id === "notifiche") ntCfg = d.data(); ntAggiorna(); }, () => {});
   ntCampanella(); ntAggiorna();
   setInterval(ntAggiorna, 10 * 60 * 1000); // nuovo giorno, ora del promemoria, report del lunedì

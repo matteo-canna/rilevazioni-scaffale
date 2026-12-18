@@ -2,7 +2,7 @@
 // Avvio: npm run test:e2e   (la prima volta: npx playwright install chromium)
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 5174;
+const PORT = Number(process.env.PW_PORT || 5174);
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 30_000,

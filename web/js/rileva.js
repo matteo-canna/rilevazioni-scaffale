@@ -340,6 +340,7 @@ function viewRileva() {
         ? el("span", { class: "row", style: "margin-left:auto" }, el("span", { class: "small" }, "Cancellare foto e referenze?"), el("button", { class: "danger", onclick: () => { draft = newDraft(); photos.forEach(p => URL.revokeObjectURL(p.url)); photos = []; statusMsg = null; missing = false; confirmReset = false; geo.stato = "idle"; geo.info = null; geo.provato = false; saveDraft(); render(); } }, "Sì, ricomincia"), el("button", { onclick: () => { confirmReset = false; render(); } }, "No"))
         : el("button", { class: "ghost", style: "margin-left:auto", onclick: () => { confirmReset = true; render(); } }, "Ricomincia")) : null),
     el("div", { class: "top2" }, boxLuogo(), boxStorico(visite)),
+    el("p", {class:"small muted"}, "La ricerca del negozio usa le coordinate con Overpass e Nominatim. Puoi inserire il luogo a mano. Per l’analisi le foto sono inviate a Gemini o Claude secondo la configurazione del server. Evita volti e documenti."),
     foto,
     ...(draft.righe.length
       ? [refs, boxConfronto(ult), boxUltima(ult, true)]   // dopo l'analisi: prima le referenze da controllare
@@ -355,11 +356,11 @@ const fotoDB = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((ok, ko) => {
     if (!window.indexedDB) return ko(new Error("noidb"));
-    const r = indexedDB.open("ril-foto", 1);
+    const r = indexedDB.open(Backend.scope() + ":foto", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("foto", { keyPath: "id" });
     r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
   }));
-  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, ko) => { const t = db.transaction("foto", mode); const out = fn(t.objectStore("foto")); t.oncomplete = () => ok(out?.result); t.onerror = () => ko(t.error); }); };
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, ko) => { const t = db.transaction("foto", mode); const out = fn(t.objectStore("foto")); t.oncomplete = () => ok(out?.result); t.onerror = t.onabort = () => ko(t.error); }); };
   return {
     put: v => tx("readwrite", s => s.put(v)),
     del: id => tx("readwrite", s => s.delete(id)),
@@ -367,27 +368,73 @@ const fotoDB = (() => {
   };
 })();
 const fotoSalvate = new Map(); // id -> done
+let photoWrites = Promise.resolve();
+const photoSignature = (p,i) => JSON.stringify([!!p.done,p.reparto,p.codici || [],i]);
 function fotoSalva() {
-  const ora = new Set();
-  photos.forEach((p, i) => {
-    if (!p.id) p.id = uid();
-    ora.add(p.id);
-    const firma = !!p.done + "|" + (p.codici || []).join(",");
-    if (fotoSalvate.get(p.id) !== firma) { fotoSalvate.set(p.id, firma); fotoDB.put({ id: p.id, ord: i, file: p.file, done: !!p.done, reparto: p.reparto, codici: p.codici || null }).catch(() => {}); }
-  });
-  for (const id of [...fotoSalvate.keys()]) if (!ora.has(id)) { fotoSalvate.delete(id); fotoDB.del(id).catch(() => {}); }
+  if (!initialized) return;
+  const snapshot = photos.map((p,i) => ({
+    id: p.id ||= uid(), ord:i, file:p.file, done:!!p.done, reparto:p.reparto, codici:p.codici || null
+  }));
+  photoWrites = photoWrites.then(async () => {
+    const ids = new Set(snapshot.map(p => p.id));
+    for (const id of fotoSalvate.keys()) if (!ids.has(id)) {
+      await fotoDB.del(id); fotoSalvate.delete(id);
+    }
+    for (const p of snapshot) {
+      const sig = photoSignature(p,p.ord);
+      if (fotoSalvate.get(p.id) === sig) continue;
+      await fotoDB.put(p);
+      fotoSalvate.set(p.id,sig);
+    }
+  }).catch(() => toast("Foto non salvate sul dispositivo. Tieni aperta la pagina e conserva gli originali.", {label:"Riprova",fn:fotoSalva}));
 }
-const fotoPronte = (async () => {
+async function restorePhotos() {
   try {
     const salvate = (await fotoDB.all()).sort((a, b) => a.ord - b.ord);
     if (!salvate.length) return;
-    if (!draft.righe.length && !salvate.some(f => !f.done)) { for (const f of salvate) fotoDB.del(f.id).catch(() => {}); return; }
-    for (const f of salvate) { fotoSalvate.set(f.id, !!f.done + "|" + (f.codici || []).join(",")); photos.push({ id: f.id, file: f.file, url: URL.createObjectURL(f.file), done: f.done, reparto: f.reparto, codici: f.codici || undefined }); }
+    // Una bozza persa per spazio insufficiente non deve comportare la cancellazione delle foto.
+    if (!draft.righe.length) for (const f of salvate) f.done = false;
+    for (const f of salvate) { fotoSalvate.set(f.id, photoSignature(f,f.ord)); photos.push({ id: f.id, file: f.file, url: URL.createObjectURL(f.file), done: f.done, reparto: f.reparto, codici: f.codici || undefined }); }
     render();
     const n = salvate.filter(f => !f.done).length;
     if (n) toast(n === 1 ? "Ho ritrovato 1 foto non ancora analizzata" : `Ho ritrovato ${n} foto non ancora analizzate`);
-  } catch {}
-})();
+  } catch { toast("Archivio foto locale non disponibile"); }
+}
+
+// Le schermate vengono ricostruite alla chiusura: ritrova il comando anche se è cambiato il nodo.
+function openOverlay(box, dismiss) {
+  const trigger = document.activeElement;
+  const label = trigger?.textContent;
+  document.body.append(box);
+  document.body.classList.add("cam-open");
+  const controls = () => [...(box.querySelector(".cam-conf") || box).querySelectorAll("button:not(:disabled),input:not(:disabled),[tabindex='0']")].filter(x => x.getClientRects().length);
+  box.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      const cancel = box.querySelector(".cam-conf button");
+      if (cancel) cancel.click(); else dismiss();
+    }
+    if (e.key === "Tab") {
+      const nodes = controls();
+      const first = nodes[0], last = nodes.at(-1);
+      if (!nodes.includes(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault(); (e.shiftKey ? last : first)?.focus();
+      }
+    }
+  });
+  const background = [...document.body.children].filter(x => x !== box && !x.inert);
+  background.forEach(x => x.inert = true);
+  controls()[0]?.focus();
+  const observer = new MutationObserver(() => {
+    if (box.isConnected) { if (!box.contains(document.activeElement)) controls()[0]?.focus(); return; }
+    observer.disconnect();
+    background.forEach(x => x.inert = false);
+    const target = trigger?.isConnected && trigger !== document.body ? trigger : [...document.querySelectorAll("#main button")].find(x => x.textContent === label);
+    (target || document.querySelector("#main button"))?.focus();
+  });
+  observer.observe(document.body,{childList:true});
+  observer.observe(box,{childList:true});
+}
 
 /* ---------- fotocamera nell'app: più scatti di fila ---------- */
 let camKO = false;
@@ -446,13 +493,14 @@ function apriFotocamera(ripiego) {
     const d = el("div", { class: "cam-conf", role: "alertdialog", "aria-label": "Scartare le foto?" },
       el("p", null, scatti === 1 ? "Scartare la foto appena scattata?" : `Scartare le ${scatti} foto appena scattate?`),
       el("div", { class: "row" }, el("button", { class: "cam-tool", onclick: () => d.remove() }, "Continua a scattare"), el("button", { class: "cam-del", onclick: scarta }, scatti === 1 ? "Scarta la foto" : `Scarta ${scatti} foto`)));
+    queueMicrotask(() => d.querySelector("button")?.focus());
     return d;
   };
   const box = el("div", { class: "cam", role: "dialog", "aria-modal": "true", "aria-label": "Fotocamera" },
     video, flash, bcBanner,
     el("div", { class: "cam-top" }, el("button", { class: "cam-tool", onclick: () => scatti ? box.append(conferma()) : chiudi() }, "Annulla"), repSlot, torcia),
     el("div", { class: "cam-bot" }, el("div", { class: "cam-l" }, ult, conta), scatta, el("button", { class: "cam-fine", onclick: chiudi }, "Fine")));
-  document.body.append(box); document.body.classList.add("cam-open");
+  openOverlay(box, () => box.querySelector(".cam-top button").click());
   document.addEventListener("visibilitychange", vis);
   photos.forEach(p => delete p.nuova);
   navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } } })
@@ -502,7 +550,7 @@ function apriScelta() {
     griglia,
     el("div", { class: "sc-bot" }, el("button", { onclick: chiudi }, "Indietro"), vai));
   agg();
-  document.body.append(box); document.body.classList.add("cam-open");
+  openOverlay(box, chiudi);
 }
 
 /* ---------- Impostazioni (pulsante in alto a destra) ---------- */
@@ -539,7 +587,8 @@ function viewAccount() {
 
   const conto = el("section", { class: "panel", "aria-labelledby": "ac-h" },
     el("h2", { id: "ac-h" }, "Account"),
-    el("p", { class: "small muted", style: "margin:0" }, "Per entrare con un altro account esci da questo: si apre la schermata di accesso. I dati restano sul server; su questo dispositivo vengono tolti quelli salvati per l'uso senza rete."),
+    el("p", { class: "small muted", style: "margin:0" }, "Per entrare con un altro account esci da questo: si apre la schermata di accesso. La cache viene rimossa. Bozze, foto e modifiche in attesa restano associate al tuo account e cliente."),
+    el("p", {class:"small"}, "Modifiche locali in attesa per questo cliente: " + Backend.pendingCount()),
     esciConferma
       ? el("div", { class: "row" }, el("span", { class: "small" }, (draft.righe.length || photos.length) ? "Hai una rilevazione non salvata su questo dispositivo: uscendo resta qui, ma non verrà salvata finché non rientri. Uscire?" : "Uscire da questo account?"),
           el("button", { class: "danger", onclick: () => Backend.logout() }, "Sì, esci"), el("button", { onclick: () => { esciConferma = false; render(); } }, "No"))
@@ -556,23 +605,30 @@ function viewAccount() {
   const file = el("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: async e => {
     const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
     let docs; try { docs = JSON.parse(await f.text()); } catch { return toast("File non valido: serve un backup .json di questa app"); }
+    if (docs?.formato === "rilevazioni-scaffale") {
+      if (docs.versione !== 1) return toast("Versione del backup non supportata");
+      docs = docs.documenti;
+    }
     if (!Array.isArray(docs) || !docs.length) return toast("Il file non contiene documenti");
+    if (Backend.pendingCount()) return toast("Risolvi le modifiche in attesa prima di importare");
+    if (docs.some(d => !d?.data || (d.collection === "rilevazioni" && typeof d.data.data !== "string"))) return toast("Backup non valido");
     const ril = docs.filter(d => d?.collection === "rilevazioni"), date = ril.map(d => d.data?.data).filter(Boolean).sort();
     const presenti = new Set(archive.map(a => a.id)), uguali = ril.filter(d => presenti.has(String(d.id))).length;
-    const testo = `Il backup contiene ${ril.length} rilevazioni${date.length ? ` (dal ${itDate(date[0])} al ${itDate(date[date.length - 1])})` : ""} e ${docs.length - ril.length === 1 ? "1 altro documento" : (docs.length - ril.length) + " altri documenti"} (anagrafica prodotti, punti vendita, codici EAN).`
+    const testo = `Destinazione: ${Backend.cliente()?.nome || new URL(Backend.server()).host}. Il backup contiene ${ril.length} rilevazioni${date.length ? ` (dal ${itDate(date[0])} al ${itDate(date[date.length - 1])})` : ""} e ${docs.length - ril.length === 1 ? "1 altro documento" : (docs.length - ril.length) + " altri documenti"} (anagrafica prodotti, punti vendita, codici EAN).`
       + (uguali ? `\n\n${uguali} rilevazioni sono già nell'archivio: verranno sostituite dalla versione del backup, anche se quella attuale è più recente.` : "")
       + (docs.some(d => d?.collection === "config") ? `\n\nAnagrafica prodotti e punti vendita verranno sostituiti da quelli del backup.` : "")
       + `\n\nImportare il backup?`;
     if (!confirm(testo)) return;
-    try { const n = await Backend.importAll(docs); toast(`Importati ${n} documenti`); } catch { toast("Importazione non riuscita: controlla la connessione e riprova"); }
+    try { const n = await Backend.importAll(docs); toast(`Importati ${n} documenti`); } catch (e) { toast(e.code === "invalid_backup" ? "Backup non valido o duplicato" : "Importazione non confermata. Verifica l’archivio prima di riprovare"); }
   } });
   const dati = el("section", { class: "panel", "aria-labelledby": "dt-h" },
     el("h2", { id: "dt-h" }, "Dati e backup"),
-    el("p", { class: "small muted", style: "margin:0" }, `${archive.length} rilevazioni sul server ${new URL(Backend.server()).host}, sincronizzate tra computer e telefono. Il backup contiene rilevazioni, anagrafica prodotti, punti vendita e codici EAN.`),
+    draft.righe.length ? el("button", {onclick: () => save("bozza.json",new Blob([JSON.stringify(draft)],{type:"application/json"}))}, "Scarica bozza senza foto") : null,
+    el("p", { class: "small muted", style: "margin:0" }, `Il backup comprende i documenti sincronizzati su ${new URL(Backend.server()).host}. Esclude bozze, foto locali e modifiche in attesa (${Backend.pendingCount()}).`),
     el("div", { class: "row" },
       el("button", { class: "soft", onclick: async () => {
-        try { const docs = await Backend.exportAll(); await caps.downloads.save({ filename: `backup-rilevazioni-${todayISO()}.json`, data: new Blob([JSON.stringify(docs)], { type: "application/json" }) }); }
-        catch { toast("Backup non riuscito: serve la connessione"); } } }, "Scarica backup completo"),
+        try { const docs = await Backend.exportAll(); await caps.downloads.save({ filename: `backup-rilevazioni-${todayISO()}.json`, data: new Blob([JSON.stringify({formato:"rilevazioni-scaffale",versione:1,documenti:docs})], { type: "application/json" }) }); }
+        catch { toast("Backup non riuscito: serve la connessione"); } } }, "Scarica backup archivio sincronizzato"),
       Backend.puo("importare") ? el("button", { class: "soft", onclick: () => file.click() }, "Importa backup…") : null, file));
 
   const pubbl = infoVersione.data ? new Date(infoVersione.data).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;

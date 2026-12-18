@@ -99,3 +99,19 @@ test("la rilevazione in corso resta dopo aver ricaricato la pagina", async ({ pa
   await page.reload();
   await expect(page.getByRole("heading", { name: /Referenze di oggi \(2\)/ })).toBeVisible();
 });
+
+test("scelta foto: focus confinato, Esc torna al comando e conserva le foto", async ({page}) => {
+  await apri(page,"rileva");
+  await aggiungiFoto(page, 2);
+  const open = page.getByRole("button",{name:"Scegli e analizza 2 foto"});
+  await open.focus(); await open.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  for (const key of ["Shift+Tab","Tab","Tab"]) {
+    await page.keyboard.press(key);
+    expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+});

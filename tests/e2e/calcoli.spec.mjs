@@ -71,7 +71,7 @@ test("Excel: colonne del file del cliente, date vere e formule", async ({ page }
   expect(x.A2).toMatchObject({ t: "n", v: 46328 }); // 02/11/2026 come data di Excel
   expect(x.E2).toBe("Gorgonzola DOP dolce");
   expect(x.I2).toBe(2.79);
-  expect(x.K2).toBe("+I2/F2*1000");
+  expect(x.K2).toBe('IF(AND(ISNUMBER(I2),F2>0),I2/F2*1000,"")');
   expect(x.M3).toBe(0.1);
   expect(x.righe).toBe(3);
 });
@@ -93,4 +93,13 @@ test("download di Excel e PDF dal dettaglio e Excel completo dall'archivio", asy
 test("backup completo: esporta tutti i documenti", async ({ page }) => {
   const n = await page.evaluate(async () => (await Backend.exportAll()).length);
   expect(n).toBe(5);
+});
+
+test("Excel protegge peso nullo e promo assente senza scartare prezzi zero", async ({page}) => {
+  const values = await page.evaluate(async () => {
+    const blob = buildXlsx([{data:"2026-02-02",righe:[{peso:0,prezzo:2.5},{peso:250,prezzo:0}]}]);
+    const sheet = XLSX.read(await blob.arrayBuffer(),{type:"array",cellFormula:true,sheetStubs:true}).Sheets.Rilevazioni;
+    return [sheet.K2.f,sheet.L3.f,sheet.I3.v,!!sheet.J3];
+  });
+  expect(values).toEqual(['IF(AND(ISNUMBER(I2),F2>0),I2/F2*1000,"")','IF(AND(ISNUMBER(J3),F3>0),J3/F3*1000,"")',0,false]);
 });

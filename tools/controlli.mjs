@@ -28,6 +28,9 @@ for (const [, href] of html.matchAll(/<link[^>]*\bhref="([^"]+)"/g)) if (!/^http
 // 3. JSON e versioni
 const versioni = {
   "package.json": json("package.json").version,
+  "package-lock.json": json("package-lock.json").version,
+  "web/sw.js": leggi("web/sw.js").match(/const VERSION = PREFIX \+ "([^"]+)"/)?.[1],
+  "src-tauri/Cargo.lock": leggi("src-tauri/Cargo.lock").match(/name = "rilevazioni-scaffale"\nversion = "([^"]+)"/)?.[1],
   "src-tauri/tauri.conf.json": json("src-tauri/tauri.conf.json").version,
   "web/version.json": json("web/version.json").version,
   "src-tauri/Cargo.toml": (leggi("src-tauri/Cargo.toml").match(/^version = "(.*)"$/m) || [])[1],
