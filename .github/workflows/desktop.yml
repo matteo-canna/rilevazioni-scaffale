@@ -16,7 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verifica:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
   build:
+    needs: verifica
     permissions:
       contents: write
     strategy:
@@ -66,6 +71,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          gh release view "v$V" --json assets --jq '.assets[].name' | tee assets.txt
-          grep -q 'universal.app.tar.gz.sig' assets.txt && grep -q 'setup.exe.sig' assets.txt && grep -q 'latest.json' assets.txt
+          set -euo pipefail
+          DIR=$(mktemp -d)
+          gh release view "v$V" --json assets --jq '.assets' > "$DIR/assets.json"
+          gh release download "v$V" --dir "$DIR" --pattern 'latest.json' --pattern '*.sig'
+          node tools/verifica-release.mjs "$DIR" "$V" "$GITHUB_REPOSITORY"
           gh release edit "v$V" --draft=false --latest

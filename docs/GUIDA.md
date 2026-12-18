@@ -205,3 +205,25 @@ dell'ultima versione siano pubblicati. Se qualcosa non va il workflow diventa ro
 Senza rete l'app mostra i dati salvati sul dispositivo e mette in coda le modifiche ("N modifiche in attesa di rete"), che partono appena torna la connessione. L'analisi delle foto invece richiede la rete.
 
 Prova in locale: `npx supabase start` (serve Docker), poi `npm run web:serve` e `npm run desktop:dev`.
+
+## Passaggio alla 1.13.3
+
+Prima di aggiornare, completa le bozze ancora aperte sui dispositivi con le vecchie versioni.
+Controlla da un secondo dispositivo connesso le visite recenti e salva un backup per cliente.
+Le vecchie chiavi locali non contengono un proprietario verificato. L'app le lascia sul dispositivo
+e non le attribuisce al primo utente. Se mancano vecchie bozze non cancellare i dati del browser.
+Un tecnico con il titolare del dispositivo può recuperare le copie con la procedura in
+[Recupero locale](RECUPERO-LOCALE.md).
+
+Dopo l'aggiornamento esegui il primo accesso online. Se sei senza rete, la conferma di salvataggio
+locale indica che puoi conservare la visita sul dispositivo. Quando la rete torna, l'app prova
+a inviarla. Premi l'indicatore in fondo alla schermata per vedere le modifiche, esportare le copie
+e riprovare. Se un collega ha già cambiato il documento, conserva una copia, confrontala con
+l'archivio aggiornato e reinserisci solo le modifiche desiderate. Scarta una copia solo se sei
+sicuro che sia recuperabile.
+
+Il backup JSON dell'archivio contiene i documenti del cliente sincronizzati sul server.
+Foto, bozze, account, registro e coda locale sono esclusi. La 1.13.3 legge anche i backup precedenti.
+Per importare controlla il cliente di destinazione e salva prima l'archivio corrente. Le chiavi
+presenti nel file sostituiscono le corrispondenti sul server. L'app invia un'unica richiesta.
+Se il file supera i limiti del server, usa la procedura amministrativa del server privato.

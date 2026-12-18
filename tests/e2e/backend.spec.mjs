@@ -46,7 +46,7 @@ test.describe("utente autorizzato", () => {
     await expect(page.locator("#bk-sync")).toHaveText("1 modifica in attesa di rete");
     await expect(page.getByRole("listitem").filter({ hasText: "Super Beta" })).toHaveCount(1);
     // la coda sopravvive a un riavvio dell'app
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ril-pending")).length)).toBe(1);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem(Backend.scope() + ":pending")).length)).toBe(1);
     await page.evaluate(() => { window.__SB__.rete = true; });
     await context.setOffline(false);
     await expect(page.locator("#bk-sync")).toHaveCount(0);

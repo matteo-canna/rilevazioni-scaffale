@@ -13,22 +13,6 @@
     "process:allow-restart",
     "opener:default",
     "notification:default",
-    {
-      "identifier": "fs:allow-write-file",
-      "allow": [
-        {
-          "path": "$HOME/**"
-        },
-        {
-          "path": "$DOWNLOAD/**"
-        },
-        {
-          "path": "$DOCUMENT/**"
-        },
-        {
-          "path": "$DESKTOP/**"
-        }
-      ]
-    }
+    "fs:allow-write-file"
   ]
 }

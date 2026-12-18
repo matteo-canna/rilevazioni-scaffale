@@ -57,3 +57,13 @@ test("senza collegamento al server gli errori restano sul dispositivo e partono 
   expect(n.arrivati).toEqual(["errore offline"]);
   expect(n.dopo).toBe(0);
 });
+
+test("il registro non include i parametri del link di recupero", async ({page}) => {
+  await apri(page);
+  await page.evaluate(() => {
+    history.replaceState(null,"","#access_token=prova&type=recovery");
+    Monitor.registra("prova","Controllo pagina");
+  });
+  await expect.poll(async () => (await registro(page)).errori.length).toBe(1);
+  expect((await registro(page)).errori[0].pagina).toBe("#home");
+});

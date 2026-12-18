@@ -15,3 +15,10 @@
 - Migrazioni: nuovo file `supabase/migrations/AAAAMMGGhhmmss_nome.sql`, mai modificare quelle già pubblicate.
   Devono funzionare sia su Supabase cloud sia sul server privato (`server/installa.sh` le applica in ordine).
 - Errori: non nasconderli. `console.error` e le eccezioni finiscono nel registro errori (`web/js/monitor.js`).
+
+## Rami condivisi
+
+- La versione stabile è su `main`. Per lo sviluppo usare `claude/sviluppo` con Claude e `codex/sviluppo` con Codex.
+- Prima di lavorare aggiornare i riferimenti e integrare le novità di main nel proprio ramo. Conservare il lavoro in corso degli altri.
+- Aprire una pull request verso main e attendere test e verifiche del server interessato. Concordare il numero di versione solo dopo aver verificato tag e modifiche concorrenti.
+- Aggiornare le versioni con `npm run versione -- X.Y.Z`. Per gli aggiornamenti desktop eseguire anche `node --test tests/release.test.mjs`.

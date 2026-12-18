@@ -63,6 +63,7 @@
   const CLIENTE = { id: "00000000-0000-0000-0000-000000000001", nome: "Cliente di prova", ruolo: T.ruolo || "responsabile", ...(T.cliente || {}) };
   const PERMESSI = { salvare: ["amministratore", "responsabile", "rilevatore"], eliminare: ["amministratore", "responsabile"], utenti: ["amministratore", "responsabile"], importare: ["amministratore", "responsabile"], clienti: ["amministratore"] };
   window.Backend = {
+    scope: () => "test", revision: () => null, pendingCount: () => 0,
     ready: (async () => { await window.Avvio; return true; })(),
     configured: true, isTauri: false,
     use: name => ({ db, sample, downloads })[name] || null,

@@ -17,7 +17,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  verifica:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
   deploy:
+    needs: verifica
     runs-on: ubuntu-latest
     environment:
       name: github-pages
