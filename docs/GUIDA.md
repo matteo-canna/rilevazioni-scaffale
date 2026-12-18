@@ -121,13 +121,35 @@ Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivi
 
 ## 8. Passare al vostro server privato
 
-1. Installate Supabase sul server con Docker seguendo la guida ufficiale *Self-Hosting with Docker* (minimo 4 GB di RAM).
-2. Eseguite lo stesso file `supabase/migrations/20261217000000_init.sql`, create gli utenti e compilate `utenti_autorizzati` come nella sezione 2.
-3. Pubblicate la funzione `analizza-foto` con il segreto `ANTHROPIC_API_KEY`.
-4. Dalla vecchia installazione: **Scarica backup completo**. Nella nuova: **Importa backup…**.
-5. Cambiate `supabaseUrl` e `supabaseAnonKey` in `web/config.js`, ripubblicate la web app e rigenerate gli installer desktop.
+Tutto il necessario è nella cartella `server/`: installazione di Supabase self-hosted con HTTPS, spostamento di
+utenti (con le stesse password) e dati, verifica, backup notturno e ripristino. Istruzioni passo passo in
+[`server/LEGGIMI.md`](../server/LEGGIMI.md). Il codice dell'app non cambia: si aggiornano solo `supabaseUrl` e
+`supabaseAnonKey` in `web/config.js`.
 
-Il codice dell'app non cambia.
+Il workflow **Server privato** rifà il percorso completo ogni lunedì su una macchina pulita di GitHub.
+
+## 9. Test automatici e monitoraggio
+
+**Test** (workflow **Test**, a ogni pull request e a ogni modifica di `main`; una PR rossa non va unita):
+
+| Gruppo | Cosa controlla | In locale |
+|---|---|---|
+| Controlli | sintassi, stesso numero di versione ovunque, file per l'uso offline, nessuna chiave segreta pubblicata | `npm run controlli` |
+| Interfaccia | l'app nel browser, su PC e su iPhone simulato, con dati finti: tutte le sezioni, rilevazione con foto, errori di analisi, salvataggio, Excel/PDF, accesso, lavoro senza rete, registro errori | `npm run test:e2e` |
+| Database | nessuna tabella leggibile senza accesso o da utenti non autorizzati, regole del registro errori | `npm run test:db` (serve Docker) |
+| Funzioni | `analizza-foto` con una Claude API finta: permessi, limiti delle foto, risposte e errori | `npm run test:funzioni` (serve Deno) |
+
+Il test "tutte le sezioni si aprono senza errori" legge le sezioni dall'app stessa: quelle nuove vengono provate in automatico.
+
+**Registro errori**: gli errori dell'app (web e desktop) e della funzione `analizza-foto` vengono salvati nella
+tabella `errori` dello stesso server, senza servizi esterni. Le email nei messaggi vengono oscurate, le righe
+si cancellano dopo 90 giorni e l'app può solo scriverle, non leggerle. Si consultano dal pannello Supabase:
+**Table Editor > errori_riepilogo** (raggruppati) o **errori** (dettaglio).
+
+**Monitoraggio** (workflow **Monitoraggio**, ogni mattina alle 7:30): controlla che la web app sia online e
+aggiornata, che il server dati risponda, che non ci siano errori nuovi nelle ultime 24 ore e che gli installer
+dell'ultima versione siano pubblicati. Se qualcosa non va il workflow diventa rosso e GitHub manda un'email
+(GitHub > Settings > Notifications > Actions).
 
 ---
 
@@ -139,7 +161,10 @@ Il codice dell'app non cambia.
 | `src-tauri/` | Involucro desktop Tauri 2: apre `web/` in una finestra nativa e salva Excel/PDF con la finestra "Salva con nome" |
 | `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`) con accesso solo agli utenti autorizzati |
 | `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API |
-| `.github/workflows/` | Build installer Mac/Windows e controllo anti-pausa |
+| `.github/workflows/` | Build installer Mac/Windows, web app, test, monitoraggio, prova del server privato, controllo anti-pausa |
+| `tests/` | Test dell'interfaccia (Playwright) con backend finto e dati di prova inventati |
+| `supabase/tests/` | Test del database (pgTAP) |
+| `server/` | Installazione e migrazione sul server privato |
 
 Senza rete l'app mostra i dati salvati sul dispositivo e mette in coda le modifiche ("N modifiche in attesa di rete"), che partono appena torna la connessione. L'analisi delle foto invece richiede la rete.
 

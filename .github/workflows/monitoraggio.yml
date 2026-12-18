@@ -1,0 +1,65 @@
+# Controllo giornaliero dell'app in produzione (ogni mattina alle 7:30 italiane).
+# Se un controllo fallisce il workflow diventa rosso e GitHub manda un'email al proprietario del repository
+# (GitHub > Settings > Notifications > Actions: "Notify me for failed workflows only").
+#   1. la web app risponde ed è alla stessa versione del codice su main
+#   2. il server dati risponde
+#   3. nessun errore nuovo nel registro errori delle ultime 24 ore
+#   4. gli installer Mac/Windows dell'ultima versione sono pubblicati
+# Il riepilogo di ogni controllo è nella pagina del workflow (Actions > Monitoraggio).
+name: Monitoraggio
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  controllo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlli
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          esito=0
+          riga() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          male() { riga "- ❌ $1"; esito=1; }
+          bene() { riga "- ✅ $1"; }
+          riga "## Controllo del $(TZ=Europe/Rome date '+%d/%m/%Y %H:%M')"
+
+          URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' web/config.js)
+          KEY=$(grep -oP 'supabaseAnonKey:\s*"\K[^"]+' web/config.js)
+          WEB=$(grep -oP 'webAppUrl:\s*"\K[^"]+' web/config.js)
+          ATTESA=$(jq -r .version web/version.json)
+
+          # 1. web app
+          if v=$(curl -fsS --max-time 20 "${WEB%/}/version.json?ora=$(date +%s)" | jq -r .version); then
+            if [ "$v" = "$ATTESA" ]; then bene "Web app online, versione $v"; else male "Web app online ma alla versione $v invece di $ATTESA: controlla il workflow Web app"; fi
+          else male "La web app $WEB non risponde"; fi
+
+          # 2. server dati
+          if curl -fsS --max-time 20 -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' >/dev/null; then
+            bene "Server dati raggiungibile"
+          else male "Il server dati $URL non risponde (progetto in pausa o fermo?)"; fi
+
+          # 3. registro errori
+          codice=$(curl -sS --max-time 20 -o /tmp/errori.json -w '%{http_code}' -X POST "$URL/rest/v1/rpc/errori_recenti" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"ore":24}' || true)
+          if [ "$codice" = "200" ]; then
+            n=$(cat /tmp/errori.json)
+            if [ "$n" = "0" ]; then bene "Nessun errore registrato nelle ultime 24 ore"
+            else male "$n errori registrati nelle ultime 24 ore: aprili nel pannello Supabase, Table Editor > errori_riepilogo"; fi
+          elif [ "$codice" = "404" ]; then riga "- ⚠️ Registro errori non ancora installato sul server (migrazione 20261217180000_errori.sql)"
+          else male "Registro errori non leggibile (HTTP $codice)"; fi
+
+          # 4. installer desktop
+          if tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null); then
+            if [ "$tag" = "v$ATTESA" ]; then bene "Installer Mac/Windows della versione $ATTESA pubblicati"
+            else male "Ultima release $tag, ma il codice è alla versione $ATTESA: controlla il workflow Desktop"; fi
+          else male "Nessuna release desktop trovata"; fi
+
+          exit $esito

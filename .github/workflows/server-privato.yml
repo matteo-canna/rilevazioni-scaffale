@@ -1,0 +1,76 @@
+# Prova completa del passaggio al server privato, su una macchina pulita di GitHub:
+#   1. un "vecchio server" Supabase con un utente e qualche rilevazione
+#   2. installazione del server privato con server/installa.sh (Supabase self-hosted ufficiale)
+#   3. spostamento dei dati con server/migra-dati.sh
+#   4. verifica dall'esterno con server/verifica.sh (accesso con la vecchia password, privacy, funzioni)
+#   5. l'app vera (Playwright) entra con la vecchia password, vede l'archivio e si aggiorna in tempo reale
+#   6. backup con server/backup.sh e ripristino con server/ripristina.sh
+# Parte quando cambiano server/ o il database, ogni lunedì (per accorgersi se Supabase cambia qualcosa) e a mano.
+name: Server privato
+on:
+  pull_request:
+    paths: ["server/**", "supabase/**", ".github/workflows/server-privato.yml"]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cartella di installazione
+        run: echo "CARTELLA=$RUNNER_TEMP/rilevazioni" >> "$GITHUB_ENV"
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+
+      - name: Vecchio server con dati di prova
+        run: |
+          supabase db start
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f tests/dati/seed-migrazione.sql
+
+      - name: Installa il server privato
+        run: LOCALE=1 SALTA_DIPENDENZE=1 sh server/installa.sh
+
+      - name: Stato dei servizi
+        run: docker ps --format '{{.Names}}\t{{.Status}}'; docker logs --tail 30 supabase-pooler 2>&1 || true
+
+      - name: Sposta i dati
+        run: SORGENTE="postgresql://postgres:postgres@127.0.0.1:54322/postgres" sh server/migra-dati.sh
+
+      - name: Verifica
+        working-directory: ${{ env.CARTELLA }}/supabase
+        run: EMAIL=cliente@prova.invalid PASSWORD=Password-di-prova-1 sh "$GITHUB_WORKSPACE/server/verifica.sh"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: L'app sul server privato
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          SERVER_URL=http://localhost:8000 \
+          SERVER_CHIAVE=$(grep '^SUPABASE_PUBLISHABLE_KEY=' "$CARTELLA/supabase/.env" | cut -d= -f2-) \
+          SERVER_EMAIL=cliente@prova.invalid SERVER_PASSWORD=Password-di-prova-1 \
+          npx playwright test server-vero --project=desktop
+
+      - name: Backup e ripristino
+        run: |
+          sh server/backup.sh
+          f=$(ls "$CARTELLA"/backup/rilevazioni-*.dump | head -1)
+          docker exec -i supabase-db psql -U supabase_admin -d postgres -c "delete from public.documenti; delete from auth.users;"
+          SENZA_CONFERMA=1 sh server/ripristina.sh "$f"
+          cd "$CARTELLA/supabase" && EMAIL=cliente@prova.invalid PASSWORD=Password-di-prova-1 sh "$GITHUB_WORKSPACE/server/verifica.sh"
+
+      - name: Rieseguire l'installazione non rompe nulla
+        run: LOCALE=1 SALTA_DIPENDENZE=1 sh server/installa.sh
+
+      - name: Registro dei servizi in caso di errore
+        if: failure()
+        run: cd "$CARTELLA/supabase" 2>/dev/null && { docker compose ps; docker compose logs --tail 80 auth rest functions db supavisor; } || echo "Server privato non ancora installato"

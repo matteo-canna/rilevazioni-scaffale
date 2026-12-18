@@ -413,4 +413,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   syncBadge();
   if (navigator.onLine) ready.then(ok => ok && flushPending());
+  // registro errori dell'app: dopo l'accesso gli errori vanno nella tabella "errori" dello stesso server (js/monitor.js)
+  ready.then(ok => ok && window.Monitor?.collega(async righe => { const { error } = await sb.from("errori").insert(righe); if (error) throw error; }));
 })();
