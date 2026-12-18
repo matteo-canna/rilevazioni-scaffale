@@ -17,6 +17,7 @@
 <script src="vendor/jspdf.umd.min.js"></script>
 <script src="vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="vendor/chart.umd.js"></script>
+<script src="vendor/barcode-detector.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="js/monitor.js"></script>
@@ -457,6 +458,8 @@ details.ult-c[open]>summary::after,details.dop[open]>summary::after{content:"Nas
 <main id="main"></main>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/codici.js"></script>
+<script src="js/listino.js"></script>
 <script src="js/giri.js" defer></script>
 <script src="js/rileva.js"></script>
 <script>
@@ -624,8 +627,8 @@ async function analyze() {
       setStatus(`Analizzo le foto ${i + 1}–${i + batch.length} di ${total} (${repLabel(rep).toLowerCase()})…`, null, doneN / total);
       const imgs = [];
       for (const p of batch) imgs.push(await toJpeg(p.file));
-      const known = draft.righe.map(r => ({ id: r.id, prodotto: r.prodotto, peso: r.peso, marchio: r.marchio || null, produttore: r.produttore || null, prezzo: r.prezzo ?? null }));
-      const info = (batch.length === 1 ? "1 foto" : batch.length + " foto, nell'ordine in cui sono state scattate") + `, tutte del reparto ${repLabel(rep).toUpperCase()} (usa "reparto": "${rep}")`;
+      const known = draft.righe.map(r => ({ id: r.id, prodotto: r.prodotto, peso: r.peso, marchio: r.marchio || null, produttore: r.produttore || null, prezzo: r.prezzo ?? null, ean: r.ean || null }));
+      const info = (batch.length === 1 ? "1 foto" : batch.length + " foto, nell'ordine in cui sono state scattate") + `, tutte del reparto ${repLabel(rep).toUpperCase()} (usa "reparto": "${rep}")` + Codici.perPrompt(batch);
       const res = await caps.sample.json(prompt(info, known, draft), { images: imgs, signal: busy.signal, modelTier: "default" });
       if (res && typeof res === "object") {
         if (!draft.catena && res.catena) draft.catena = String(res.catena);
@@ -734,10 +737,10 @@ function buildXlsx(rils) {
     put("T", { t: "n", f: marg("J", "S"), z: "0%" });
     put("U", { t: "n", f: `+P${r}-P${r}*R${r}` });
     put("V", { t: "n", f: marg("J", "U"), z: "0%" });
-    if (num(x.costo) != null) put("N", { t: "n", v: num(x.costo) });
-    if (num(x.costo_netnet) != null) put("P", { t: "n", v: num(x.costo_netnet) });
-    if (num(x.sconto_promo) != null) put("R", { t: "n", v: num(x.sconto_promo), z: "0%" });
-    put("W", { t: "n", v: num(x.margine_ipotetico) ?? 0.4, z: "0%" });
+    if (costoDi(x, "costo") != null) put("N", { t: "n", v: costoDi(x, "costo") });
+    if (costoDi(x, "costo_netnet") != null) put("P", { t: "n", v: costoDi(x, "costo_netnet") });
+    if (costoDi(x, "sconto_promo") != null) put("R", { t: "n", v: costoDi(x, "sconto_promo"), z: "0%" });
+    put("W", { t: "n", v: costoDi(x, "margine_ipotetico") ?? 0.4, z: "0%" });
     put("X", { t: "n", f: `((1-W${r})*I${r})/(1+M${r})`, z: "0.00" });
     r++;
   }
@@ -783,7 +786,7 @@ mq.addEventListener?.("change", () => render());
 let missing = false;        // evidenzia catena/luogo mancanti
 let confirmReset = false;
 
-const VIEWS = ["home", "rileva", "account", "archivio", "analisi", "negozi", "impostazioni"];
+const VIEWS = ["home", "rileva", "account", "archivio", "analisi", "negozi", "impostazioni", "listino"];
 function view() { const h = location.hash.slice(1); return h === "prezzi" ? "analisi" : h === "nuova" ? "rileva" : VIEWS.includes(h) ? h : "home"; }
 function render() {
   const v = view();
@@ -793,9 +796,9 @@ function render() {
   const back = $("#back"); if (back) back.hidden = v === "home";
   document.body.dataset.view = v;
   const gear = $("#gear"); if (gear) { if (v === "account") gear.setAttribute("aria-current", "page"); else gear.removeAttribute("aria-current"); }
-  const parts = { home: viewHome, rileva: viewRileva, account: viewAccount, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni }[v]();
+  const parts = { home: viewHome, rileva: viewRileva, account: viewAccount, nuova: viewNuova, archivio: viewArchivio, analisi: viewAnalisi, negozi: viewNegozi, impostazioni: viewImpostazioni, listino: viewListino }[v]();
   const nd = archive.length ? dueList().length : 0, bd = $("#due-badge"); if (bd) { bd.hidden = !nd; bd.textContent = nd; bd.setAttribute("aria-label", nd + " da rilevare"); }
-  const arcV = ["archivio", "analisi", "negozi", "impostazioni"];
+  const arcV = ["archivio", "analisi", "negozi", "impostazioni", "listino"];
   if (arcV.includes(v) && !(v === "archivio" && openId)) m.append(navArchivio(v));
   m.append(...parts.filter(Boolean));
   const det = !!m.querySelector(".det");
@@ -842,14 +845,16 @@ function headerFields(obj, onChange, showErr) {
 }
 
 /* campi delle referenze, condivisi tra tabella (PC) e schede (telefono) */
-const LABELS = { prodotto: "Prodotto", peso: "Peso in grammi", produttore: "Produttore", marchio: "Marchio o info", prezzo: "Prezzo al pezzo", prezzo_promo: "Prezzo promo", scadenza: "Scadenza", note: "Note", costo: "Costo acquisto", costo_netnet: "Costo net net", sconto_promo: "Sconto promo %" };
+const LABELS = { ean: "EAN", prodotto: "Prodotto", peso: "Peso in grammi", produttore: "Produttore", marchio: "Marchio o info", prezzo: "Prezzo al pezzo", prezzo_promo: "Prezzo promo", scadenza: "Scadenza", note: "Note", costo: "Costo acquisto", costo_netnet: "Costo net net", sconto_promo: "Sconto promo %" };
 const EURO = /^(prezzo|costo)/; // importi in euro: sempre con due decimali (1,90 e non 1,9)
 function fieldInput(r, k, kind, refresh, onChange, cls) {
   const unc = r.incerti?.includes(k);
   return el("input", { class: (cls || "") + (unc ? " unc" : ""), type: kind === "date" ? "date" : "text", inputmode: kind === "num" || kind === "pct" ? "decimal" : null,
-    enterkeyhint: "next", autocomplete: "off", "aria-label": LABELS[k] || k,
+    enterkeyhint: "next", autocomplete: "off", "aria-label": LABELS[k] || k, placeholder: segnapostoListino(r, k), title: segnapostoListino(r, k) ? "Vuoto: si usa il costo del listino" : null,
     value: kind === "num" && EURO.test(k) && num(r[k]) != null ? num(r[k]).toFixed(2).replace(".", ",") : kind === "num" && r[k] != null ? String(r[k]).replace(".", ",") : kind === "pct" && num(r[k]) != null ? String(+(num(r[k]) * 100).toFixed(2)).replace(".", ",") : (r[k] ?? ""),
-    onchange: e => { let v = e.target.value.trim(); if (kind === "num") { v = num(v); if (v != null && EURO.test(k)) e.target.value = v.toFixed(2).replace(".", ","); } if (kind === "pct") { v = num(v); v = v == null ? "" : v / 100; } r[k] = v === "" ? null : v; if (r.incerti) r.incerti = r.incerti.filter(f => f !== k); if (k === "prodotto" && r.match) { matchName(r); e.target.value = r.prodotto ?? ""; } e.target.classList.remove("unc"); refresh(); onChange(false); } });
+    onchange: e => { let v = e.target.value.trim(); if (kind === "num") { v = num(v); if (v != null && EURO.test(k)) e.target.value = v.toFixed(2).replace(".", ","); } if (kind === "pct") { v = num(v); v = v == null ? "" : v / 100; } r[k] = v === "" ? null : v; if (r.incerti) r.incerti = r.incerti.filter(f => f !== k); if (k === "prodotto" && r.match) { matchName(r); e.target.value = r.prodotto ?? ""; } e.target.classList.remove("unc");
+      if (k === "ean") { if (v) r.ean = Codici.normalizza(v) || String(v).replace(/\D/g, "") || null; const prima = r.prodotto; matchRow(r); refresh(); onChange(r.prodotto !== prima); return; }
+      refresh(); onChange(false); } });
 }
 function repSelect(r, onChange) {
   return el("select", { "aria-label": "Reparto", onchange: e => { r.reparto = e.target.value; onChange(false); } }, ...[...REPARTI.map(x => x[0]), ...(r.reparto === "TA/BT" ? ["TA/BT"] : [])].map(o => el("option", { value: o, selected: (r.reparto || "LS") === o }, o)));
@@ -879,15 +884,15 @@ function rowsCards(ril, onChange) {
         field("peso", "Peso (g)", "num"), el("div", { class: "f" }, "€/kg calcolato", kgV),
         field("produttore", "Produttore"), field("marchio", "Marchio o info"),
         el("label", { class: "f" }, "Reparto", repSelect(r, onChange)), field("scadenza", "Scadenza", "date"),
-        field("note", "Note", "text", "full")),
+        field("ean", "EAN (codice a barre)"), field("note", "Note")),
       el("div", { class: "row end" }, el("button", { class: "ghost danger", onclick: () => removeRow(ril, i, onChange) }, "Elimina referenza")));
     wrap.append(card);
   });
   return wrap;
 }
-const hasCost = ril => (ril.righe || []).some(r => ["costo", "costo_netnet", "sconto_promo"].some(k => num(r[k]) != null));
+const hasCost = ril => (ril.righe || []).some(r => ["costo", "costo_netnet", "sconto_promo"].some(k => num(r[k]) != null) || listinoDi(r));
 function margin(r, costKey, promo) {
-  const p = num(promo ? r.prezzo_promo : r.prezzo), c = num(r[costKey]), iva = num(r.iva) ?? 0.04;
+  const p = num(promo ? r.prezzo_promo : r.prezzo), c = costoDi(r, costKey), iva = costoDi(r, "iva") ?? 0.04; // costo dalla riga o dal listino
   if (p == null || c == null || !p) return null;
   const net = p / (1 + iva); return (net - c) / net;
 }
@@ -907,12 +912,12 @@ function rowsTable(ril, onChange, opt = {}) {
       cell("prezzo", "w-num", "num"), cell("prezzo_promo", "w-num", "num"), kgTd,
       el("td", null, repSelect(r, onChange)),
       cost ? [ivaSel, cell("costo", "w-num", "num", "grp"), mTd, cell("costo_netnet", "w-num", "num", "grp"), mnTd, cell("sconto_promo", "w-num", "pct", "grp")] : null,
-      cell("scadenza", "w-date", "date"), cell("note", "w-mid"),
+      cell("scadenza", "w-date", "date"), cell("note", "w-mid"), cell("ean", "w-mid"),
       el("td", null, el("button", { class: "icon danger", title: "Elimina riga", "aria-label": "Elimina " + (r.prodotto || "riga"), onclick: () => removeRow(ril, i, onChange) }, "✕"))));
   });
   const heads = [["Prodotto e avvisi"], ["Peso g", "num"], ["Produttore"], ["Marchio o info"], ["€/pz", "num"], ["€/pz promo", "num"], ["€/kg", "num"], ["Rep."],
     ...(cost ? [["IVA", "grp"], ["Costo", "num grp"], ["Margine", "num grp"], ["Costo NN", "num grp"], ["Marg. NN", "num grp"], ["Sc. promo", "num grp"]] : []),
-    ["Scadenza"], ["Note"], [el("span", { class: "vh" }, "Elimina")]];
+    ["Scadenza"], ["Note"], ["EAN"], [el("span", { class: "vh" }, "Elimina")]];
   return el("div", { class: "tbl edit" + (opt.dense ? " dense fill" : "") }, el("table", null,
     el("thead", null, el("tr", null, ...heads.map(([h, c]) => el("th", { scope: "col", class: c || null }, h)))),
     tb));
@@ -972,7 +977,9 @@ function viewNuova() {
 }
 function addFiles(list) {
   let n = 0;
-  for (const f of list) if (f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)) { photos.push({ file: f, url: URL.createObjectURL(f), done: false, reparto: repValido(draft.reparto) }); n++; }
+  const nuove = [];
+  for (const f of list) if (f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)) { const p = { file: f, url: URL.createObjectURL(f), done: false, reparto: repValido(draft.reparto) }; photos.push(p); nuove.push(p); n++; }
+  Codici.leggiFotoInSottofondo(nuove);
   render(); if (n) toast(n === 1 ? "Foto aggiunta" : n + " foto aggiunte");
 }
 
@@ -1104,12 +1111,13 @@ function matchName(r) {
   r.match = "nuovo"; const s = r.prodotto && suggestName(r.prodotto); if (s) r.forse = s; else delete r.forse;
 }
 function matchRow(r) {
-  const e = eanOf(r.ean), hit = e && eanMap[e];
+  const e = eanOf(r.ean), hit = e && (eanMap[e] || listinoPerEan(e));
   if (hit) { for (const k of ["prodotto", "peso", "produttore", "marchio"]) if (hit[k] != null && hit[k] !== "") r[k] = hit[k]; r.match = "ean"; delete r.forse; return; }
   if (r.match === "ean") delete r.match;
   matchName(r);
 }
-function matchPills(r, onApply) {
+function matchPills(r, onApply) { return [...matchPills0(r, onApply), pillListino(r)].filter(Boolean); }
+function matchPills0(r, onApply) {
   if (!r.match) return [];
   if (r.match === "ean") return [el("span", { class: "pill ok", text: "EAN riconosciuto" })];
   if (r.match === "nome") return [];
@@ -1155,7 +1163,7 @@ async function learnFrom(ril) {
 async function subscribeConfig() {
   await ready; if (!caps.db) return;
   caps.db.collection("config").onSnapshot(snap => {
-    for (const d of snap.docs) { if (d.id === "nomi") nomi = { voci: [], ...d.data() }; if (d.id === "negozi") negozi = { voci: [], ...d.data() }; }
+    for (const d of snap.docs) { if (d.id === "nomi") nomi = { voci: [], ...d.data() }; if (d.id === "negozi") negozi = { voci: [], ...d.data() }; if (d.id === "listino") { listino = { voci: [], ...d.data() }; diffCache.clear(); } if (d.id === "listino-precedente") listinoPrec = d.data(); }
     buildNameIdx(); renderSafe();
   }, () => {});
   caps.db.collection("ean").onSnapshot(snap => { eanMap = {}; for (const d of snap.docs) eanMap[d.id] = d.data(); }, () => {});
