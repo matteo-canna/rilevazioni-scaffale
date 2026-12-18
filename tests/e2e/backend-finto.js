@@ -5,6 +5,7 @@
      foto:     risposta che l'"analisi foto" restituisce, oppure { errore: "codice" };
                con un elenco, una risposta per ogni richiesta (l'ultima si ripete)
      utente:   { email, user_metadata }
+     modifiche: voci del registro modifiche [{ id, quando, email, azione, collezione, documento_id, descrizione, prima, dopo }]
    Quello che l'app fa resta leggibile dai test in window.__TEST__.registro. */
 (function () {
   "use strict";
@@ -72,6 +73,13 @@
     exportAll: async () => [...cols].flatMap(([collection, c]) => [...c.docs].map(([id, data]) => ({ collection, id, data: structuredClone(data) }))),
     importAll: async docs => { let n = 0; for (const d of docs) if (d?.collection && d.id && d.data) { col(d.collection).docs.set(String(d.id), d.data); n++; } for (const c of cols.values()) emit(c); return n; },
     server: () => "https://server-di-prova.esempio.it",
+    // registro modifiche (GDPR): voci da window.__TEST__.modifiche, la più recente prima; { registroSpento: true } = script non eseguito
+    async registro({ prima = null, limite = 50, id = null } = {}) {
+      if (T.registroSpento) throw err("not_configured");
+      const voci = [...(T.modifiche || [])].sort((a, b) => b.id - a.id);
+      if (id) return voci.filter(v => v.id === id).map(v => structuredClone(v));
+      return voci.filter(v => !prima || v.id < prima).slice(0, limite).map(({ prima: _p, dopo: _d, ...v }) => v);
+    },
     // funzioni che altre parti dell'app possono aspettarsi (più clienti, ruoli)
     multiCliente: () => !!T.multiCliente,
     cliente: () => ({ ...CLIENTE }),
