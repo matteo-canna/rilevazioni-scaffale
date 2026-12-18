@@ -6,6 +6,7 @@
      server "automatismi" in base al documento config/automatismi.
    Usa le funzioni dell'app (el, render, storeList, negozi, archive, ...): va caricato dopo lo script principale. */
 
+const EMAIL_ATTIVE = false;
 let giri = { voci: [] }, automatismi = null, giroEd = null, giroDel = null, giroAperto = null, statoEmail = null, provaInCorso = null;
 const AUTO_DEF = { destinatari: [], ora: 7, promemoria: "no", reportSettimanale: false, giornoReport: 1, reportMensile: false, formati: ["pdf", "xlsx"], avvisi: false, soglia: 5, avvisiPromo: true, filtro: "", escludi: "" };
 const GG = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
@@ -225,7 +226,9 @@ async function chiamaAutomatismi(body) {
     out.splice(i < 0 ? out.length : i, 0, pannelloGiri(storeList()));
     return out;
   };
-  viewAccount = function () { return [...vAcc(), pannelloEmail()]; };
+  // email automatiche in pausa (dicembre 2026): al loro posto le notifiche dell'app (js/notifiche.js).
+  // Per riattivarle: EMAIL_ATTIVE = true e configurare il server come in docs/GIRI-EMAIL.md.
+  viewAccount = function () { return EMAIL_ATTIVE ? [...vAcc(), pannelloEmail()] : vAcc(); };
 }
 function pannelloEmail() {
   const s = { ...AUTO_DEF, ...(automatismi || {}) };
