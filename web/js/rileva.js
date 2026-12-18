@@ -579,11 +579,29 @@ function viewAccount() {
   const app = el("section", { class: "panel", "aria-labelledby": "ap-h" },
     el("h2", { id: "ap-h" }, "App"),
     el("p", { class: "small", style: "margin:0" }, `Versione ${infoVersione.version || "…"}${pubbl ? `, pubblicata il ${pubbl}` : ""}. ${window.__TAURI__ ? "App per computer" : "Web app"}: gli aggiornamenti si installano da soli all'apertura.`),
-    el("div", { class: "row" }, el("button", { class: "soft", onclick: () => { toast("Controllo gli aggiornamenti…"); setTimeout(() => location.reload(), 300); } }, "Controlla aggiornamenti")));
+    statoAggiornamento(),
+    el("div", { class: "row" }, el("button", { class: "soft", onclick: () => { toast("Controllo gli aggiornamenti…"); setTimeout(() => location.reload(), 300); } }, "Controlla aggiornamenti"),
+      window.__TAURI__ ? el("button", { class: "ghost", onclick: () => apriLink("https://github.com/matteo-canna/rilevazioni-scaffale/releases/latest") }, "Scarica l'ultima versione") : null));
 
   return [
     el("h1", null, "Impostazioni"),
     el("div", { class: "acc-grid" }, el("div", { style: "display:grid;gap:20px" }, prof, pw, conto), el("div", { style: "display:grid;gap:20px" }, aspetto, dati, app)),
     typeof pannelloRegistro === "function" && window.Backend?.puo?.("utenti") !== false ? pannelloRegistro() : null,
   ];
+}
+
+function apriLink(url) { const op = window.__TAURI__?.opener; if (op?.openUrl) op.openUrl(url).catch(() => window.open(url, "_blank", "noopener")); else window.open(url, "_blank", "noopener"); }
+function statoAggiornamento() {
+  if (!window.__TAURI__) return null;
+  let a = null; try { a = JSON.parse(localStorage.getItem("ril-aggiornamento")); } catch {}
+  if (!a) return null;
+  const q = new Date(a.quando).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const t = { "aggiornata": `Ultimo controllo ${q}: è l'ultima versione.`,
+    "installata": `${q}: installata la versione ${a.nuova}.`,
+    "controllo non riuscito": `Ultimo controllo ${q} non riuscito: ${a.errore || "nessuna risposta"}.`,
+    "installazione non riuscita": `${q}: la versione ${a.nuova} non si è installata (${a.errore || "errore sconosciuto"}). Scaricala e installala a mano.`,
+    "app fuori da Applicazioni": `${q}: c'è la versione ${a.nuova}, ma l'app non è nella cartella Applicazioni e non può aggiornarsi da sola. Trascinala in Applicazioni.`,
+    "non disponibile": "Aggiornamento automatico non disponibile in questa installazione." }[a.esito] || "";
+  const ok = a.esito === "aggiornata" || a.esito === "installata";
+  return t ? el("p", { class: "small " + (ok ? "muted" : "note warn"), style: "margin:0" }, t) : null;
 }

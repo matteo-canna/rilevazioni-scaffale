@@ -38,13 +38,27 @@
   }
   const attesa = ms => new Promise((_, rej) => setTimeout(() => rej(new Error("tempo scaduto")), ms));
 
+  /* esito dell'ultimo controllo, mostrato in Impostazioni > App */
+  function registra(esito, extra) { try { localStorage.setItem("ril-aggiornamento", JSON.stringify({ quando: new Date().toISOString(), esito, ...extra })); } catch {} }
+  async function posizioneApp() {
+    try { const p = await T.path.resourceDir(); return /AppTranslocation|^\/Volumes\//.test(p) ? p : null; } catch { return null; }
+  }
   async function aggiornaDesktop() {
-    try { ver.textContent = "Versione " + await T.app.getVersion(); } catch {}
-    if (!T.updater) return;
+    let attuale = null;
+    try { attuale = await T.app.getVersion(); ver.textContent = "Versione " + attuale; } catch {}
+    if (!T.updater) { registra("non disponibile"); return; }
     stato("Controllo aggiornamenti…");
     let agg;
-    try { agg = await Promise.race([T.updater.check(), attesa(8000)]); } catch { return; }
-    if (!agg) return;
+    try { agg = await Promise.race([T.updater.check({ timeout: 20000 }), attesa(25000)]); }
+    catch (e) { registra("controllo non riuscito", { errore: String(e?.message || e) }); return; }
+    if (!agg) { registra("aggiornata", { versione: attuale }); return; }
+    const fuori = await posizioneApp();
+    if (fuori) {
+      registra("app fuori da Applicazioni", { nuova: agg.version, percorso: fuori });
+      stato(`C'è la versione ${agg.version}, ma l'app non è nella cartella Applicazioni e non può aggiornarsi. Trascinala in Applicazioni e riaprila.`);
+      await new Promise(r => setTimeout(r, 6000));
+      return;
+    }
     stato(`Scarico la versione ${agg.version}…`, 0);
     let totale = 0, scaricati = 0;
     try {
@@ -53,15 +67,19 @@
         else if (ev.event === "Progress") { scaricati += ev.data.chunkLength; stato(`Scarico la versione ${agg.version}…`, totale ? scaricati / totale : null); }
         else if (ev.event === "Finished") stato("Installo l'aggiornamento…", 1);
       });
+      registra("installata", { nuova: agg.version, da: attuale });
       stato("Riavvio con la nuova versione…", 1);
       await T.process.relaunch();
       await new Promise(() => {}); // l'app si sta riavviando
     } catch (e) {
+      const msg = String(e?.message || e);
       console.error("Aggiornamento non riuscito", e);
-      stato("Aggiornamento non riuscito: avvio la versione attuale.");
-      await new Promise(r => setTimeout(r, 1500));
+      registra("installazione non riuscita", { nuova: agg.version, errore: msg });
+      stato(`Aggiornamento alla ${agg.version} non riuscito (${msg.slice(0, 120)}). Avvio la versione attuale.`);
+      await new Promise(r => setTimeout(r, 5000));
     }
   }
+
 
   const FILE = ["./", "index.html", "config.js", "js/avvio.js", "js/monitor.js", "js/backend.js", "js/rileva.js", "sw.js", "manifest.webmanifest"];
   async function aggiornaWeb() {
