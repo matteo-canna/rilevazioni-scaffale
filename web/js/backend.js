@@ -311,6 +311,20 @@
     return rows.length;
   }
 
+  /* registro modifiche (GDPR): sola lettura, il server lo scrive da solo a ogni salvataggio */
+  async function registro({ prima = null, limite = 50, id = null } = {}) {
+    let q = sb.from("registro_modifiche")
+      .select("id,quando,email,azione,collezione,documento_id,descrizione" + (id ? ",prima,dopo" : ""))
+      .order("id", { ascending: false }).limit(limite);
+    if (prima) q = q.lt("id", prima);
+    if (id) q = q.eq("id", id);
+    const cli = window.Backend?.cliente?.(); // multi-cliente: solo il registro del cliente in uso
+    if (cli?.id) q = q.eq("cliente_id", cli.id);
+    const { data, error } = await q;
+    if (error) throw err(error.code === "42P01" || /registro_modifiche/.test(error.message || "") ? "not_configured" : "unavailable", error.message);
+    return data;
+  }
+
   /* ---------------- analisi foto ---------------- */
   const LIMITS = { images: { maxCount: 2, mediaTypes: ["image/jpeg", "image/png", "image/webp"], maxInputBytes: 3.5e6, maxEdge: 1568 } };
   const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
@@ -395,7 +409,7 @@
   window.Backend = {
     ready, configured, isTauri,
     use: name => ({ db, sample, downloads })[name] || null,
-    user, logout, updateProfile, changePassword, exportAll, importAll,
+    user, logout, updateProfile, changePassword, exportAll, importAll, registro,
     server: () => cfg.supabaseUrl,
     /* piu' clienti e ruoli */
     multiCliente: () => !legacy && !!attuale,

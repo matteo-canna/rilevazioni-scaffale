@@ -162,6 +162,13 @@ aggiornata, che il server dati risponda, che non ci siano errori nuovi nelle ult
 dell'ultima versione siano pubblicati. Se qualcosa non va il workflow diventa rosso e GitHub manda un'email
 (GitHub > Settings > Notifications > Actions).
 
+## 10. Privacy e registro modifiche (GDPR)
+
+1. Supabase > **SQL Editor > New query**: incolla tutto il file `supabase/migrations/20261218010000_registro_modifiche.sql` e premi **Run** (oppure GitHub > **Actions > Pubblica su Supabase > Run workflow** con `20261218010000_registro_modifiche.sql` nel campo migrazioni). Va eseguito dopo gli altri script; rieseguirlo non fa danni (se più avanti si passa a più clienti con ruoli, rieseguirlo dopo quello script per applicare i permessi per ruolo).
+2. Da quel momento il database annota da solo ogni inserimento, modifica ed eliminazione, con data, ora e account. Nessuno può cambiare o cancellare il registro dall'app; le voci più vecchie di 24 mesi si cancellano da sole.
+3. Nell'app: **Impostazioni > Registro modifiche**. Tocca una voce per vedere cosa è cambiato (per esempio "prezzo 1,75 → 1,65"); **Scarica in Excel** esporta tutto il registro.
+4. Le bozze di informativa privacy, accordo responsabile del trattamento e scheda per il registro dei trattamenti sono in `docs/privacy/`: vanno fatte rivedere a un legale prima dell'uso.
+
 ---
 
 ## Listino del cliente e codici a barre

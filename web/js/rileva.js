@@ -584,5 +584,6 @@ function viewAccount() {
   return [
     el("h1", null, "Impostazioni"),
     el("div", { class: "acc-grid" }, el("div", { style: "display:grid;gap:20px" }, prof, pw, conto), el("div", { style: "display:grid;gap:20px" }, aspetto, dati, app)),
+    typeof pannelloRegistro === "function" && window.Backend?.puo?.("utenti") !== false ? pannelloRegistro() : null,
   ];
 }
