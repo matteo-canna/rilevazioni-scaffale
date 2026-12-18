@@ -470,6 +470,7 @@ details.ult-c[open]>summary::after,details.dop[open]>summary::after{content:"Nas
 <script src="js/codici.js"></script>
 <script src="js/listino.js"></script>
 <script src="js/giri.js" defer></script>
+<script src="js/notifiche.js" defer></script>
 <script src="js/rileva.js"></script>
 <script src="js/registro.js"></script>
 <script>
@@ -1399,9 +1400,11 @@ function anProdotto() {
   return out;
 }
 function monthsAvail() { return [...new Set(archive.map(a => (a.data || "").slice(0, 7)).filter(Boolean))].sort().reverse(); }
-function monthData(ym) {
-  const vis = archive.filter(a => (a.data || "").startsWith(ym)).sort((a, b) => a.data.localeCompare(b.data) || a.catena.localeCompare(b.catena));
-  const win = archive.filter(a => (a.data || "") >= monthAdd(ym, -2) + "-01" && (a.data || "") <= ym + "-31");
+/* dati del report di un mese, o di un periodo qualsiasi { da, a } (report settimanale delle notifiche) */
+function monthData(ym, per) {
+  const da = per?.da || ym + "-01", fine = per?.a || ym + "-31";
+  const vis = archive.filter(a => (a.data || "") >= da && (a.data || "") <= fine).sort((a, b) => a.data.localeCompare(b.data) || a.catena.localeCompare(b.catena));
+  const win = archive.filter(a => (a.data || "") >= monthAdd(fine.slice(0, 7), -2) + "-01" && (a.data || "") <= fine);
   const diffs = vis.map(a => ({ a, d: diffVisit(a) }));
   const changes = diffs.flatMap(({ a, d }) => d ? [...d.su, ...d.giu].map(x => ({ a, ...x })) : []).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
   const promos = diffs.flatMap(({ a, d }) => d ? d.promoNuove.map(x => ({ a, ...x })) : []);
@@ -1424,20 +1427,21 @@ async function chartImage(draw, w, h) {
   document.body.append(cv); const ch = draw(cv); ch.resize(w, h); ch.update("none");
   const url = cv.toDataURL("image/png"); ch.destroy(); cv.remove(); return url;
 }
-async function buildReportPdf(ym) {
+async function buildReportPdf(ym, per) {
   if (!window.jspdf) { toast("Libreria PDF non caricata, ricarica la pagina"); return null; }
-  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" }), m = monthData(ym);
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" }), m = monthData(ym, per);
+  const etichetta = per?.etichetta || monthLabel(ym);
   const W = 210, L = 14, blue = [31, 78, 140];
   const h2 = (t, y) => { doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20); doc.text(t, L, y); return y + 3; };
   const note = (t, y) => { doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(100); const ls = doc.splitTextToSize(t, W - 2 * L); doc.text(ls, L, y); return y + ls.length * 3.6 + 1; };
   doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(20); doc.text("Report rilevazioni prezzi", L, 20);
-  doc.setFontSize(12); doc.setTextColor(...blue); doc.text(monthLabel(ym).replace(/^./, c => c.toUpperCase()), L, 27);
+  doc.setFontSize(12); doc.setTextColor(...blue); doc.text(etichetta.replace(/^./, c => c.toUpperCase()), L, 27);
   const stores = new Set(m.vis.map(a => storeKey(a.catena, a.luogo))), righe = m.vis.reduce((s, a) => s + (a.righe || []).length, 0);
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(80);
   doc.text(`${m.vis.length} rilevazioni · ${stores.size} punti vendita · ${righe} prezzi rilevati · ${m.changes.length} variazioni di prezzo · ${m.promos.length} nuove promo`, L, 34);
   let y = 44;
   y = h2("Indice di convenienza per insegna", y);
-  y = note(`Ultimi 3 mesi (${monthLabel(monthAdd(ym, -2))} – ${monthLabel(ym)}). 100 = prezzo medio degli stessi prodotti nelle insegne che li vendono; sotto 100 l'insegna è più conveniente. Prezzi a scaffale, promo escluse.`, y + 2);
+  y = note(`${per ? `Ultimi 3 mesi fino al ${itDate(per.a)}` : `Ultimi 3 mesi (${monthLabel(monthAdd(ym, -2))} – ${monthLabel(ym)})`}. 100 = prezzo medio degli stessi prodotti nelle insegne che li vendono; sotto 100 l'insegna è più conveniente. Prezzi a scaffale, promo escluse.`, y + 2);
   if (m.idx.length) {
     const ih = Math.min(110, 18 + m.idx.length * 9);
     const img = await chartImage(cv => indexChart(cv, m.idx, true), 1100, Math.round(ih * 1100 / (W - 2 * L)));
@@ -1447,7 +1451,7 @@ async function buildReportPdf(ym) {
     y = doc.lastAutoTable.finalY + 8;
   } else y = note("Dati insufficienti: servono almeno 3 prodotti uguali rilevati in 2 o più insegne.", y) + 4;
   if (y > 240) { doc.addPage(); y = 18; }
-  y = h2("Rilevazioni del mese", y);
+  y = h2(per ? "Rilevazioni del periodo" : "Rilevazioni del mese", y);
   doc.autoTable({ startY: y + 1, margin: { left: L, right: L }, styles: { fontSize: 8.5, cellPadding: 1.4 }, headStyles: { fillColor: blue },
     head: [["Data", "Insegna", "Luogo", "Referenze", "Promo", "Prezzi su", "Prezzi giù", "Confronto con"]],
     body: m.diffs.map(({ a, d }) => [itDate(a.data), a.catena, a.luogo, (a.righe || []).length, summary(a).promo, d ? d.su.length : "–", d ? d.giu.length : "–", d ? itDate(d.prev.data) : "prima visita"]),
@@ -1467,7 +1471,7 @@ async function buildReportPdf(ym) {
     columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } } });
   else note("Nessuna nuova promo rispetto alle visite precedenti.", y + 2);
   const n = doc.getNumberOfPages();
-  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(140); doc.text(`Rilevazioni Scaffale · ${monthLabel(ym)} · pagina ${i} di ${n}`, L, 290); }
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(140); doc.text(`Rilevazioni Scaffale · ${etichetta} · pagina ${i} di ${n}`, L, 290); }
   return new Blob([doc.output("arraybuffer")]);
 }
 
