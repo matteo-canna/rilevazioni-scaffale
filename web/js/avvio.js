@@ -63,7 +63,7 @@
     }
   }
 
-  const FILE = ["./", "index.html", "config.js", "js/avvio.js", "js/backend.js", "js/rileva.js", "sw.js", "manifest.webmanifest"];
+  const FILE = ["./", "index.html", "config.js", "js/avvio.js", "js/monitor.js", "js/backend.js", "js/rileva.js", "sw.js", "manifest.webmanifest"];
   async function aggiornaWeb() {
     if (!/^https?:$/.test(location.protocol)) return;
     stato("Controllo aggiornamenti…");

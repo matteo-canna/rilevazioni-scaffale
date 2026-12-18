@@ -1,0 +1,75 @@
+# Test automatici: partono a ogni pull request e a ogni modifica di main.
+# Se qualcosa non va GitHub segna la PR in rosso e manda un'email.
+#   controlli   sintassi, versioni, file offline, nessuna chiave segreta pubblicata
+#   interfaccia l'app nel browser (PC e iPhone simulato) con dati finti: sezioni, rilevazione, export, errori
+#   database    privacy e regole del database (pgTAP) su un Postgres Supabase vero
+#   funzioni    funzione "analizza-foto" con Claude API finta
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controlli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/controlli.mjs
+
+  interfaccia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporto-interfaccia
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - run: supabase db start
+      - run: supabase test db
+      # le migrazioni devono anche poter ripartire da zero senza errori
+      - run: supabase db reset --local
+      - run: supabase stop --no-backup
+        if: always()
+
+  funzioni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --allow-all --node-modules-dir=none supabase/functions
