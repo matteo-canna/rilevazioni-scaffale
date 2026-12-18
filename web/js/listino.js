@@ -87,7 +87,7 @@ function pesoDa(v) {
   if (/var|al kg|a peso|sfuso/.test(s)) return 1000;
   const n = numIt(v); if (n == null || n <= 0) return null;
   if (/\bkg\b|\bkg$|\d\s*kg|\bl\b|\d\s*l$|litr/.test(s)) return Math.round(n * 1000);
-  if (typeof v === "number" && n <= 5 && !Number.isInteger(n)) return Math.round(n * 1000); // 0,200 = 200 g
+  if (n <= 5 && !Number.isInteger(n)) return Math.round(n * 1000); // 0,200 = 200 g
   return Math.round(n);
 }
 const pctDa = v => { const n = numIt(v); if (n == null) return null; return typeof v === "string" && v.includes("%") ? n / 100 : n > 1 ? n / 100 : n; };
