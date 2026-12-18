@@ -4,7 +4,7 @@ Un solo codice, tre modi di usarlo, stessi dati ovunque:
 
 - **App per Mac e Windows** (Tauri): installer `.dmg` e `.exe`.
 - **Web app per iPhone** (PWA): si apre da Safari e si aggiunge alla schermata Home come un'app.
-- **Server dati Supabase**: login, archivio sincronizzato in tempo reale, funzione per l'analisi foto con la Claude API.
+- **Server dati Supabase**: login, archivio sincronizzato in tempo reale, funzione per l'analisi foto con la Gemini API o la Claude API.
 
 Tutto è open source. Per passare in futuro a un server vostro si installa Supabase sul server e si cambiano due righe di `web/config.js` (sezione 8).
 
@@ -65,19 +65,29 @@ In alternativa al SQL Editor e all'editor delle funzioni: **Actions > Pubblica s
 
 Per chi mette mano al codice: schema e regole in `supabase/migrations/20261218000000_clienti_ruoli.sql`, test dei permessi in `supabase/tests/clienti_ruoli_test.sql`, funzione in `supabase/functions/crea-accesso/`, interfaccia in `web/js/utenti.js`; `web/js/backend.js` filtra ogni lettura e scrittura per il cliente in uso.
 
-## 3. Claude API per l'analisi delle foto
+## 3. Lettura delle foto: Gemini API o Claude API
 
-È l'unica parte a pagamento, a consumo.
+È l'unica parte a pagamento, a consumo. La funzione `analizza-foto` funziona con l'una o con l'altra: basta il segreto con la chiave.
+
+### Gemini API (in uso adesso)
+
+1. Con l'account Google che ha l'abbonamento **Google AI Pro**, apri [aistudio.google.com](https://aistudio.google.com) e premi **Claim monthly credits**: collega un account di fatturazione Google Cloud con almeno 5 $ prepagati. L'abbonamento dà 10 $ al mese di crediti per la Gemini API, oltre si paga a consumo.
+2. **Get API key > Create API key** sul progetto che ha la fatturazione attiva. **Importante**: solo con la fatturazione attiva Google non usa foto e risposte per addestrare i modelli, ed è l'unico modo ammesso per un'app usata nell'Unione Europea. Una chiave di un progetto senza fatturazione non va usata.
+3. In Supabase, **Edge Functions**: apri `analizza-foto` (o, se non c'è, **Deploy a new function > Via editor** con nome `analizza-foto`), incolla il contenuto di `supabase/functions/analizza-foto/index.ts` e premi **Deploy**.
+4. **Edge Functions > Secrets**: aggiungi `GEMINI_API_KEY` con la chiave del punto 2.
+   - Facoltativo: `MODELLO_GEMINI` per scegliere il modello. Predefinito `gemini-3.8-flash`: economico (circa 0,07 $ a rilevazione da 18 foto, il doppio dal 1° gennaio 2027) e in una prova su foto di scaffale ha letto giusti tutti i prezzi, ma una volta ha sdoppiato una referenza: controllate le righe prima di salvare. `gemini-4-carbon` non ha sbagliato nulla e costa circa 4 volte di più.
+
+### Claude API
 
 1. Vai su [console.anthropic.com](https://console.anthropic.com), crea l'account, in **Billing** ricarica il minimo (5 $) e imposta un **limite di spesa mensile** (es. 10 $).
 2. **API Keys > Create key**. Copiala: si vede una volta sola.
-3. In Supabase, **Edge Functions > Deploy a new function > Via editor**:
-   - nome: `analizza-foto`
-   - incolla il contenuto di `supabase/functions/analizza-foto/index.ts` e premi **Deploy**.
+3. Pubblica la funzione come al punto 3 della Gemini API.
 4. **Edge Functions > Secrets**: aggiungi `ANTHROPIC_API_KEY` con la chiave del punto 2.
    - Facoltativo: `MODELLO` per scegliere il modello. Predefinito `claude-opus-5-5`; con `claude-sonnet-5-5` costa circa la metà ed è più veloce; con `claude-haiku-5-5` costa molto meno ma legge peggio i cartellini difficili.
 
-La chiave resta solo sul server: l'app non la vede mai. La funzione risponde solo agli utenti autorizzati al punto 2.5.
+Se ci sono entrambe le chiavi si usa Gemini, a meno che il segreto `FORNITORE` valga `claude`.
+
+Le chiavi restano solo sul server: l'app non le vede mai. La funzione risponde solo agli utenti autorizzati al punto 2.5.
 
 ## 4. Web app (iPhone e qualsiasi browser)
 
@@ -186,7 +196,7 @@ dell'ultima versione siano pubblicati. Se qualcosa non va il workflow diventa ro
 | `web/` | L'app: `index.html` (interfaccia, uguale al prototipo), `js/backend.js` (login, sincronizzazione, cache offline, analisi foto, download), `config.js`, PWA (`manifest.webmanifest`, `sw.js`), librerie in `vendor/` |
 | `src-tauri/` | Involucro desktop Tauri 2: apre `web/` in una finestra nativa e salva Excel/PDF con la finestra "Salva con nome" |
 | `supabase/migrations/` | Schema del database: tabella `documenti` (collezioni `rilevazioni`, `config`, `ean`) con accesso solo agli utenti autorizzati |
-| `supabase/functions/analizza-foto/` | Funzione server che chiama la Claude API |
+| `supabase/functions/analizza-foto/` | Funzione server che chiama la Gemini API o la Claude API |
 | `.github/workflows/` | Build installer Mac/Windows, web app, test, monitoraggio, prova del server privato, controllo anti-pausa |
 | `tests/` | Test dell'interfaccia (Playwright) con backend finto e dati di prova inventati |
 | `supabase/tests/` | Test del database (pgTAP) |

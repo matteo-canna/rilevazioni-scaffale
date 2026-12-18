@@ -61,7 +61,7 @@ test.describe("analisi senza insegna riconosciuta", () => {
 for (const [codice, testo] of [
   ["not_configured", "non è ancora attiva"],
   ["rate_limited", "Riprova tra qualche minuto"],
-  ["no_credit", "Credito della Claude API esaurito"],
+  ["no_credit", "Credito del servizio di lettura foto esaurito"],
   ["unavailable", "Servizio di analisi non raggiungibile"],
 ]) {
   test.describe(`errore di analisi ${codice}`, () => {

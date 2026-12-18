@@ -2,11 +2,12 @@
 // Avvia la funzione in un processo a parte e le mette davanti due server finti:
 //   - Supabase (autorizzazione utente e tabella errori)
 //   - Claude API (risposta in streaming come quella vera)
+//   - Gemini API (generateContent)
 // Avvio: deno test --allow-all --node-modules-dir=none supabase/functions/analizza-foto/index.test.ts
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 
-type Stato = { autorizzato: boolean; risposta: string | { status: number; body: unknown }; stopReason: string; errori: unknown[]; richieste: unknown[] };
-const stato: Stato = { autorizzato: true, risposta: "", stopReason: "end_turn", errori: [], richieste: [] };
+type Stato = { autorizzato: boolean; risposta: string | { status: number; body: unknown }; stopReason: string; errori: unknown[]; richieste: unknown[]; gemini: { status: number; body: unknown }; richiesteGemini: { url: string; chiave: string | null; body: unknown }[] };
+const stato: Stato = { autorizzato: true, risposta: "", stopReason: "end_turn", errori: [], richieste: [], gemini: { status: 200, body: {} }, richiesteGemini: [] };
 
 function sse(testo: string, stopReason: string) {
   const ev = (type: string, data: unknown) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data as object })}\n\n`;
@@ -29,6 +30,10 @@ const finto = Deno.serve({ port: 0, onListen() {} }, async (req) => {
     stato.richieste.push(await req.json());
     if (typeof stato.risposta !== "string") return Response.json(stato.risposta.body, { status: stato.risposta.status });
     return new Response(sse(stato.risposta, stato.stopReason), { headers: { "content-type": "text/event-stream" } });
+  }
+  if (u.pathname.startsWith("/v1beta/models/")) {
+    stato.richiesteGemini.push({ url: u.pathname, chiave: req.headers.get("x-goog-api-key"), body: await req.json() });
+    return Response.json(stato.gemini.body, { status: stato.gemini.status });
   }
   return new Response("non trovato", { status: 404 });
 });
@@ -57,6 +62,8 @@ const chiama = (url: string, body: unknown, auth = "Bearer token-utente") =>
 Deno.test("analizza-foto", async (t) => {
   const conChiave = await avviaFunzione({ ANTHROPIC_API_KEY: "chiave-finta" });
   const senzaChiave = await avviaFunzione({ ANTHROPIC_API_KEY: "" });
+  const gemini = await avviaFunzione({ ANTHROPIC_API_KEY: "", GEMINI_API_KEY: "chiave-gemini", GEMINI_BASE_URL: base });
+  const entrambe = await avviaFunzione({ ANTHROPIC_API_KEY: "chiave-finta", GEMINI_API_KEY: "chiave-gemini", GEMINI_BASE_URL: base, FORNITORE: "claude" });
   try {
     await t.step("rifiuta chi non ha fatto l'accesso o non è autorizzato", async () => {
       assertEquals((await chiama(conChiave.url, { prompt: "x", immagini: [FOTO] }, "")).status, 403);
@@ -121,7 +128,51 @@ Deno.test("analizza-foto", async (t) => {
       assertEquals(r.json.codice, "unavailable");
       assert(stato.errori.length > prima, "errore della Claude API registrato");
     });
+
+    await t.step("con GEMINI_API_KEY legge le foto con Gemini", async () => {
+      const risposta = (testo: string, fine = "STOP") => ({ status: 200, body: { candidates: [{ finishReason: fine, content: { parts: [{ text: "ragionamento", thought: true }, { text: testo }] } }], usageMetadata: { promptTokenCount: 10 }, modelVersion: "gemini-test" } });
+      stato.gemini = risposta('{"catena":"Market Beta","righe":[{"prodotto":"Taleggio DOP","prezzo":2.39}]}');
+      const r = await chiama(gemini.url, { prompt: "Leggi i prezzi", immagini: [FOTO, FOTO] });
+      assertEquals(r.status, 200);
+      assertEquals(r.json.risultato.catena, "Market Beta");
+      assertEquals(r.json.modello, "gemini-test");
+      const inviata = stato.richiesteGemini.at(-1)!;
+      assertEquals(inviata.chiave, "chiave-gemini");
+      assertMatch(inviata.url, /gemini-3\.8-flash:generateContent$/);
+      const parti = (inviata.body as { contents: { parts: Record<string, unknown>[] }[] }).contents[0].parts;
+      assertEquals(parti.map(p => Object.keys(p)[0]), ["inline_data", "inline_data", "text"]);
+
+      stato.gemini = risposta("{}", "MAX_TOKENS");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "invalid_json");
+      stato.gemini = risposta("", "SAFETY");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "refused");
+      const prima = stato.errori.length;
+      stato.gemini = risposta("Non riesco a leggere.");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "invalid_json");
+      assertEquals(stato.errori.length, prima + 1);
+      assertMatch(JSON.stringify(stato.errori.at(-1)), /gemini-3\.8-flash/);
+    });
+
+    await t.step("errori della Gemini API tradotti per l'app", async () => {
+      const err = (status: number, s: string, message: string) => ({ status, body: { error: { code: status, status: s, message } } });
+      stato.gemini = err(429, "RESOURCE_EXHAUSTED", "Quota exceeded");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "rate_limited");
+      stato.gemini = err(400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "no_credit");
+      stato.gemini = err(403, "PERMISSION_DENIED", "This API method requires billing to be enabled.");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "no_credit");
+      stato.gemini = err(500, "INTERNAL", "errore interno");
+      assertEquals((await chiama(gemini.url, { prompt: "x", immagini: [FOTO] })).json.codice, "rate_limited");
+    });
+
+    await t.step("con entrambe le chiavi FORNITORE=claude usa Claude", async () => {
+      const primaG = stato.richiesteGemini.length, primaC = stato.richieste.length;
+      stato.risposta = '{"righe":[]}';
+      assertEquals((await chiama(entrambe.url, { prompt: "x", immagini: [FOTO] })).status, 200);
+      assertEquals(stato.richiesteGemini.length, primaG);
+      assertEquals(stato.richieste.length, primaC + 1);
+    });
   } finally {
-    await conChiave.chiudi(); await senzaChiave.chiudi(); await finto.shutdown();
+    await conChiave.chiudi(); await senzaChiave.chiudi(); await gemini.chiudi(); await entrambe.chiudi(); await finto.shutdown();
   }
 });
