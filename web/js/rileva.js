@@ -8,6 +8,7 @@ const infoVersione = { version: null, data: null };
 (async () => {
   try { Object.assign(infoVersione, await fetch("version.json", { cache: "no-store" }).then(r => r.json())); } catch {}
   try { if (window.__TAURI__) infoVersione.version = await __TAURI__.app.getVersion(); } catch {}
+  window.Monitor?.imposta({ versione: infoVersione.version });
   const v = document.getElementById("ver"); if (!v || !infoVersione.version) return;
   let t = "Versione " + infoVersione.version;
   if (infoVersione.data) {

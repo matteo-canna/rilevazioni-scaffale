@@ -1,0 +1,62 @@
+[
+  {
+    "collection": "rilevazioni",
+    "id": "alfa-torino-2026-10-05",
+    "data": {
+      "catena": "Market Alfa", "luogo": "Torino", "data": "2026-10-05", "reparto": "LS", "foto": 4,
+      "creata": "2026-10-05T09:00:00Z", "aggiornata": "2026-10-05T09:30:00Z", "osservazioni": ["Scaffale yogurt quasi vuoto"],
+      "righe": [
+        { "id": "r1", "prodotto": "Gorgonzola DOP dolce", "peso": 200, "produttore": "Caseificio Uno", "marchio": "Linea Alfa", "prezzo": 2.49, "reparto": "LS", "iva": 0.04, "incerti": [] },
+        { "id": "r2", "prodotto": "Yogurt greco 0%", "peso": 150, "produttore": "Latteria Due", "prezzo": 1.19, "prezzo_promo": 0.89, "promo_testo": "-25%", "reparto": "LS", "iva": 0.1, "incerti": [] },
+        { "id": "r3", "prodotto": "Taleggio DOP", "peso": 1000, "produttore": "Caseificio Uno", "prezzo": 12.9, "reparto": "BT", "iva": 0.04, "incerti": ["produttore"] }
+      ]
+    }
+  },
+  {
+    "collection": "rilevazioni",
+    "id": "beta-torino-2026-11-02",
+    "data": {
+      "catena": "Super Beta", "luogo": "Torino", "data": "2026-11-02", "reparto": "LS", "foto": 3,
+      "creata": "2026-11-02T10:00:00Z", "aggiornata": "2026-11-02T10:20:00Z", "osservazioni": [],
+      "righe": [
+        { "id": "r1", "prodotto": "Gorgonzola DOP dolce", "peso": 200, "produttore": "Caseificio Uno", "marchio": "Linea Alfa", "prezzo": 2.79, "reparto": "LS", "iva": 0.04, "incerti": [] },
+        { "id": "r2", "prodotto": "Yogurt greco 0%", "peso": 150, "produttore": "Latteria Due", "prezzo": 1.29, "reparto": "LS", "iva": 0.1, "incerti": [], "scadenza": "2026-11-01", "tipo_scadenza": "scadenza" },
+        { "id": "r3", "prodotto": "Stracchino", "peso": 100, "produttore": "Latteria Due", "prezzo": 0.99, "prezzo_kg_cartellino": 9.5, "reparto": "LS", "iva": 0.04, "incerti": [] }
+      ]
+    }
+  },
+  {
+    "collection": "rilevazioni",
+    "id": "alfa-torino-2026-11-20",
+    "data": {
+      "catena": "Market Alfa", "luogo": "Torino", "data": "2026-11-20", "reparto": "LS", "foto": 2,
+      "creata": "2026-11-20T09:00:00Z", "aggiornata": "2026-11-20T09:15:00Z", "osservazioni": [],
+      "righe": [
+        { "id": "r1", "prodotto": "Gorgonzola DOP dolce", "peso": 200, "produttore": "Caseificio Uno", "marchio": "Linea Alfa", "prezzo": 2.59, "reparto": "LS", "iva": 0.04, "incerti": [] },
+        { "id": "r2", "prodotto": "Yogurt greco 0%", "peso": 150, "produttore": "Latteria Due", "prezzo": 1.19, "reparto": "LS", "iva": 0.1, "incerti": [] }
+      ]
+    }
+  },
+  {
+    "collection": "config",
+    "id": "nomi",
+    "data": {
+      "voci": [
+        { "nome": "Gorgonzola DOP dolce", "alias": ["Gorgonzola dolce"], "iva": 0.04 },
+        { "nome": "Yogurt greco 0%", "alias": [], "iva": 0.1 },
+        { "nome": "Taleggio DOP", "alias": [], "iva": 0.04 },
+        { "nome": "Stracchino", "alias": [], "iva": 0.04 }
+      ]
+    }
+  },
+  {
+    "collection": "config",
+    "id": "negozi",
+    "data": {
+      "voci": [
+        { "catena": "Market Alfa", "luogo": "Torino", "ogni": 30 },
+        { "catena": "Super Beta", "luogo": "Torino", "ogni": 14 }
+      ]
+    }
+  }
+]

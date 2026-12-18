@@ -1,0 +1,9 @@
+{
+  "catena": "Market Alfa",
+  "luogo": "Torino",
+  "osservazioni": ["Cartellino stracchino mancante"],
+  "righe": [
+    { "id": null, "prodotto": "Gorgonzola DOP dolce", "peso": 200, "produttore": "Caseificio Uno", "marchio": "Linea Alfa", "prezzo": 2.69, "prezzo_promo": null, "reparto": "LS", "iva": 0.04, "scadenza": null, "incerti": [] },
+    { "id": null, "prodotto": "Yogurt greco 0%", "peso": 150, "produttore": "Latteria Due", "marchio": null, "prezzo": 1.25, "prezzo_promo": 0.99, "promo_testo": "Sottocosto", "reparto": "LS", "iva": 0.1, "incerti": ["prezzo_promo"] }
+  ]
+}
