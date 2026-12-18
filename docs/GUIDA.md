@@ -119,6 +119,17 @@ Supabase gratuito mette in pausa il progetto dopo 7 giorni senza uso. Il workflo
 
 Limiti del piano gratuito da tenere d'occhio: 500 MB di database (oggi l'archivio occupa circa 1 MB), backup automatici non inclusi. Per sicurezza, scarica ogni tanto **Impostazioni > Scarica backup completo**.
 
+### Aggiornare il database e le funzioni dopo una modifica
+
+Quando una modifica porta una nuova migrazione (`supabase/migrations/`) o cambia una funzione server
+(`supabase/functions/`), va applicata anche al Supabase attuale. Lo fa il workflow **Pubblica su Supabase**
+(Actions > Pubblica su Supabase > Run workflow): si scrivono i nomi dei file di migrazione e delle funzioni.
+
+Serve una volta sola un token: su [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)
+**Generate new token**, poi nel repository **Settings > Secrets and variables > Actions > New repository secret**
+con nome `SUPABASE_ACCESS_TOKEN`. Il token si può revocare quando si vuole dalla stessa pagina di Supabase.
+In alternativa si fa a mano: il file SQL si incolla nel **SQL Editor**, la funzione si aggiorna da **Edge Functions**.
+
 ## 8. Passare al vostro server privato
 
 Tutto il necessario è nella cartella `server/`: installazione di Supabase self-hosted con HTTPS, spostamento di
@@ -152,6 +163,12 @@ dell'ultima versione siano pubblicati. Se qualcosa non va il workflow diventa ro
 (GitHub > Settings > Notifications > Actions).
 
 ---
+
+## Listino del cliente e codici a barre
+
+**Listino** (Archivio > Listino): importa l'Excel o il CSV del cliente. L'app riconosce da sola le colonne (prodotto, EAN, codice, peso, produttore, marchio, costo, costo net net, sconto promo, margine ipotetico, prezzo consigliato, IVA) e le fa controllare prima di salvare; va bene anche il file Rilevazioni con le colonne dei costi, oppure "Crea dai costi già inseriti". Il listino vale per tutte le rilevazioni: dove una riga non ha il costo scritto, margini ed Excel usano quello del listino. La pagina mostra il margine delle insegne e il prezzo dei prodotti del cliente rispetto ai concorrenti sullo stesso scaffale (€/kg), per insegna e per prodotto, con export Excel. Un prodotto del listino si riconosce dall'EAN oppure da nome in anagrafica + peso + produttore (+ marchio). L'import precedente resta salvato e si può ripristinare.
+
+**Codici a barre**: la fotocamera dell'app legge gli EAN mentre scatti (anche a raffica) e li allega alla foto; anche le foto scelte dalla galleria vengono lette. I codici letti vanno a Claude come dato sicuro e riconoscono il prodotto dall'archivio EAN o dal listino. Il pulsante "Codice a barre" apre uno scanner per aggiungere un prodotto scrivendo solo il prezzo; senza fotocamera si può scrivere il codice o usare un lettore USB. Il lettore funziona senza rete (ZXing in `web/vendor/`).
 
 ## Come è fatto (per chi mette mano al codice)
 

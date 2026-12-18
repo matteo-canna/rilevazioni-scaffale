@@ -22,6 +22,7 @@ const infoVersione = { version: null, data: null };
 const ICONA = {
   foto: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   galleria: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  codice: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6v12M7 6v12M10 6v9M13 6v12M16 6v9M19 6v12M3 4h3M18 4h3M3 20h3M18 20h3"/></svg>',
   archivio: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/></svg>',
 };
 function icona(k, cls) { const s = el("span", { class: cls || "hb-ic", "aria-hidden": "true" }); s.innerHTML = ICONA[k]; if (cls) s.firstChild.style.cssText = "width:100%;height:100%;display:block"; return s; }
@@ -44,7 +45,7 @@ function viewHome() {
 
 /* sottomenu della pagina Archivio */
 function navArchivio(v) {
-  const voci = [["archivio", "Rilevazioni"], ["analisi", "Analisi"], ["negozi", "Punti vendita"], ["impostazioni", "Prodotti"]];
+  const voci = [["archivio", "Rilevazioni"], ["analisi", "Analisi"], ["negozi", "Punti vendita"], ["impostazioni", "Prodotti"], ["listino", "Listino"]];
   const nd = archive.length ? dueList().length : 0;
   return el("nav", { class: "arcnav", "aria-label": "Sezioni dell'archivio" }, ...voci.map(([k, t]) => el("a", { href: "#" + k, "aria-current": k === v ? "page" : null }, t,
     k === "negozi" && nd ? el("b", { class: "badge", "aria-label": nd + " da rilevare" }, nd) : null)));
@@ -310,13 +311,15 @@ function viewRileva() {
     el("div", { class: "reps", role: "group", "aria-label": "Reparto delle prossime foto" }, ...REPARTI.map(([v, t, s]) => repBtn(v, t, s))),
     el("div", { class: "row fotobtn" },
       el("button", { class: "primary big", disabled: !!busy, onclick: () => navigator.mediaDevices?.getUserMedia && !camKO ? apriFotocamera(() => camIn.click()) : camIn.click() }, icona("foto", "btn-ic"), "Scatta foto"),
-      el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, icona("galleria", "btn-ic"), "Scegli foto")),
+      el("button", { class: "soft big", disabled: !!busy, onclick: () => fileIn.click() }, icona("galleria", "btn-ic"), "Scegli foto"),
+      el("button", { class: "soft big", disabled: !!busy, onclick: () => Codici.scansionaReferenze() }, icona("codice", "btn-ic"), "Codice a barre")),
     fileIn, camIn,
-    el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione.`),
+    el("p", { class: "small muted", style: "margin:0" }, `Le foto che aggiungi ora vanno nel reparto ${repLabel(rep)}. Fotografa il cartellino da vicino e subito dopo il retro della stessa confezione. I codici a barre inquadrati si leggono da soli; con "Codice a barre" scansioni il prodotto e scrivi solo il prezzo.`),
     photos.length ? el("div", { class: "small", text: pending ? `${photos.length} foto · ${pending} da analizzare` : `${photos.length} foto analizzate` }) : null,
     photos.length ? el("div", { class: "thumbs" }, ...photos.map((p, i) => el("figure", { class: p.done ? "done" : null },
       el("img", { src: p.url, alt: "Foto " + (i + 1) + (p.done ? ", analizzata" : "") }),
       el("figcaption", { class: "rp" }, repCorto(p.reparto)),
+      p.codici?.length ? el("span", { class: "bc-tag", title: "Codici a barre letti: " + p.codici.join(", ") }, "▮▮ " + (p.codici.length === 1 ? "EAN" : p.codici.length + " EAN")) : null,
       !busy && el("button", { class: "x", "aria-label": "Togli foto " + (i + 1), onclick: () => { URL.revokeObjectURL(p.url); photos.splice(i, 1); render(); } }, "✕")))) : null,
     status);
 
@@ -369,7 +372,8 @@ function fotoSalva() {
   photos.forEach((p, i) => {
     if (!p.id) p.id = uid();
     ora.add(p.id);
-    if (fotoSalvate.get(p.id) !== p.done) { fotoSalvate.set(p.id, p.done); fotoDB.put({ id: p.id, ord: i, file: p.file, done: !!p.done, reparto: p.reparto }).catch(() => {}); }
+    const firma = !!p.done + "|" + (p.codici || []).join(",");
+    if (fotoSalvate.get(p.id) !== firma) { fotoSalvate.set(p.id, firma); fotoDB.put({ id: p.id, ord: i, file: p.file, done: !!p.done, reparto: p.reparto, codici: p.codici || null }).catch(() => {}); }
   });
   for (const id of [...fotoSalvate.keys()]) if (!ora.has(id)) { fotoSalvate.delete(id); fotoDB.del(id).catch(() => {}); }
 }
@@ -378,7 +382,7 @@ const fotoPronte = (async () => {
     const salvate = (await fotoDB.all()).sort((a, b) => a.ord - b.ord);
     if (!salvate.length) return;
     if (!draft.righe.length && !salvate.some(f => !f.done)) { for (const f of salvate) fotoDB.del(f.id).catch(() => {}); return; }
-    for (const f of salvate) { fotoSalvate.set(f.id, f.done); photos.push({ id: f.id, file: f.file, url: URL.createObjectURL(f.file), done: f.done, reparto: f.reparto }); }
+    for (const f of salvate) { fotoSalvate.set(f.id, !!f.done + "|" + (f.codici || []).join(",")); photos.push({ id: f.id, file: f.file, url: URL.createObjectURL(f.file), done: f.done, reparto: f.reparto, codici: f.codici || undefined }); }
     render();
     const n = salvate.filter(f => !f.done).length;
     if (n) toast(n === 1 ? "Ho ritrovato 1 foto non ancora analizzata" : `Ho ritrovato ${n} foto non ancora analizzate`);
@@ -394,6 +398,16 @@ function apriFotocamera(ripiego) {
   const flash = el("div", { class: "cam-flash" });
   const conta = el("span", { class: "cam-n" }, "0 foto");
   const ult = el("div", { class: "cam-ult" });
+  /* codici a barre letti dal vivo: compaiono in alto e vanno sulla foto scattata mentre sono inquadrati */
+  let fermaCodici = null; const visti = new Map(); // codice -> ultima volta
+  const bcBanner = el("div", { class: "cam-bc", hidden: true, role: "status" });
+  let bcT = null;
+  const codiceVisto = k => {
+    visti.set(k, Date.now());
+    const x = Codici.info(k);
+    bcBanner.replaceChildren(...[el("b", null, "▮▮ " + k), el("span", null, x.desc || "codice nuovo"), x.li ? el("span", { class: "pill ok" }, "Listino") : null].filter(Boolean));
+    bcBanner.hidden = false; clearTimeout(bcT); bcT = setTimeout(() => bcBanner.hidden = true, 2500);
+  };
   const repBtn = () => el("button", { class: "cam-rep", onclick: () => { const i = REPARTI.findIndex(x => x[0] === repValido(draft.reparto)); draft.reparto = REPARTI[(i + 1) % REPARTI.length][0]; saveDraft(); repSlot.replaceChildren(repBtn()); } }, "Reparto: " + repLabel(repValido(draft.reparto)));
   const repSlot = el("span", null, repBtn());
   const torcia = el("button", { class: "cam-tool", hidden: true, "aria-pressed": "false", onclick: async () => {
@@ -410,13 +424,17 @@ function apriFotocamera(ripiego) {
     scatti++;
     const f = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
     const url = URL.createObjectURL(f);
-    photos.push({ file: f, url, done: false, reparto: repValido(draft.reparto), nuova: true });
+    const ora = Date.now(), inquadrati = [...visti].filter(([, t]) => ora - t < 1200).map(([k]) => k);
+    const foto = { file: f, url, done: false, reparto: repValido(draft.reparto), nuova: true, codici: inquadrati.length ? inquadrati : undefined };
+    photos.push(foto);
     fotoSalva();
+    Codici.leggiFoto(blob).then(cs => { const tutti = [...new Set([...(foto.codici || []), ...cs])]; if (tutti.length !== (foto.codici || []).length) { foto.codici = tutti; fotoSalva(); } else if (!foto.codici) foto.codici = []; });
     conta.textContent = scatti === 1 ? "1 foto" : scatti + " foto";
     ult.replaceChildren(el("img", { src: url, alt: "Ultima foto" }));
   } });
   const chiudi = () => {
     if (chiuso) return; chiuso = true;
+    fermaCodici?.(); clearTimeout(bcT);
     stream?.getTracks().forEach(t => t.stop()); box.remove(); document.body.classList.remove("cam-open");
     document.removeEventListener("visibilitychange", vis);
     render();
@@ -431,7 +449,7 @@ function apriFotocamera(ripiego) {
     return d;
   };
   const box = el("div", { class: "cam", role: "dialog", "aria-modal": "true", "aria-label": "Fotocamera" },
-    video, flash,
+    video, flash, bcBanner,
     el("div", { class: "cam-top" }, el("button", { class: "cam-tool", onclick: () => scatti ? box.append(conferma()) : chiudi() }, "Annulla"), repSlot, torcia),
     el("div", { class: "cam-bot" }, el("div", { class: "cam-l" }, ult, conta), scatta, el("button", { class: "cam-fine", onclick: chiudi }, "Fine")));
   document.body.append(box); document.body.classList.add("cam-open");
@@ -442,6 +460,7 @@ function apriFotocamera(ripiego) {
       if (chiuso) { s.getTracks().forEach(t => t.stop()); return; }
       stream = s; video.srcObject = s; video.play().catch(() => {});
       try { if (s.getVideoTracks()[0].getCapabilities?.().torch) torcia.hidden = false; } catch {}
+      fermaCodici = Codici.scansione(video, codiceVisto, 350);
     })
     .catch(e => { chiuso = true; camKO = true; box.remove(); document.body.classList.remove("cam-open"); document.removeEventListener("visibilitychange", vis);
       toast(e?.name === "NotAllowedError" ? "Fotocamera non autorizzata: premi di nuovo Scatta foto per usare quella del telefono" : "Fotocamera non disponibile: premi di nuovo Scatta foto per usare quella del sistema");
