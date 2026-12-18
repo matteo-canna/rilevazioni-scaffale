@@ -18,7 +18,7 @@
 ## Cosa fa già l'app
 
 - **Accesso solo con account personale** e solo per le email autorizzate; regole del database che impediscono a chiunque altro di leggere o scrivere.
-- **Registro modifiche** (dalla versione 1.10.0): il database annota da solo ogni inserimento, modifica ed eliminazione, con data, ora e account. Nessun utente può cambiarlo o cancellarlo. Si consulta e si scarica in Excel da **Impostazioni > Registro modifiche**. Le voci si cancellano da sole dopo 24 mesi.
+- **Registro modifiche** (dalla versione 1.11.0): il database annota da solo ogni inserimento, modifica ed eliminazione, con data, ora e account. Nessun utente può cambiarlo o cancellarlo. Si consulta e si scarica in Excel da **Impostazioni > Registro modifiche**. Le voci si cancellano da sole dopo 24 mesi.
 - **Dati in Unione Europea**: database Supabase nella regione di Francoforte.
 - **Posizione del telefono**: usata solo sul momento per proporre il punto vendita vicino; non viene salvata sul server.
 - **Foto**: restano sul dispositivo finché non vengono analizzate; al server di analisi arrivano solo per leggere i prezzi e non vengono archiviate nel database.
