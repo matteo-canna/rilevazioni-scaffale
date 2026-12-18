@@ -14,7 +14,7 @@ end $$;
 delete from public.registro_modifiche;
 
 -- le scritture avvengono come le fa l'app; con lo schema multi-cliente servirebbe anche cliente_id,
--- quindi i test usano il primo cliente se la colonna esiste
+-- quindi i test creano un cliente di prova se la colonna esiste
 create function pg_temp.scrivi(sql_senza_cliente text, sql_con_cliente text) returns void language plpgsql as $$
 begin
   if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'documenti' and column_name = 'cliente_id')
@@ -23,7 +23,8 @@ end $$;
 
 select pg_temp.scrivi(
   $$ insert into public.documenti (collezione, id, dati) values ('rilevazioni', 'reg-prova', '{"catena":"Penny","luogo":"Prova","data":"2026-11-30","righe":[{"id":"a"}]}') $$,
-  $$ insert into public.documenti (cliente_id, collezione, id, dati) select id, 'rilevazioni', 'reg-prova', '{"catena":"Penny","luogo":"Prova","data":"2026-11-30","righe":[{"id":"a"}]}' from public.clienti limit 1 $$);
+  $$ with c as (insert into public.clienti (nome) values ('Cliente del test registro') returning id)
+     insert into public.documenti (cliente_id, collezione, id, dati) select id, 'rilevazioni', 'reg-prova', '{"catena":"Penny","luogo":"Prova","data":"2026-11-30","righe":[{"id":"a"}]}' from c $$);
 update public.documenti set dati = '{"catena":"Penny","luogo":"Prova","data":"2026-11-30","righe":[{"id":"a"},{"id":"b"}]}' where id = 'reg-prova';
 update public.documenti set dati = dati where id = 'reg-prova';
 delete from public.documenti where id = 'reg-prova';

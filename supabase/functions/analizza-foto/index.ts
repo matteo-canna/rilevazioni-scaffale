@@ -1,7 +1,7 @@
 // Funzione server "analizza-foto": riceve le foto di una rilevazione dall'app,
 // le fa leggere a Claude e restituisce le referenze in JSON.
 // La chiave della Claude API resta qui (segreto ANTHROPIC_API_KEY), mai nell'app.
-// Solo gli utenti in public.utenti_autorizzati possono usarla.
+// Solo responsabili e rilevatori di un cliente (funzione autorizzato() nel database) possono usarla.
 import Anthropic from "npm:@anthropic-ai/sdk@1.21.0";
 
 const CORS = {
