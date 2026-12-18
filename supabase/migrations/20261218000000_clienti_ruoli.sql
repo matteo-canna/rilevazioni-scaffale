@@ -98,15 +98,18 @@ declare c uuid;
 begin
   if not exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'documenti' and column_name = 'cliente_id') then
-    insert into public.clienti (nome) values ('Cliente principale') returning id into c;
     alter table public.documenti add column cliente_id uuid references public.clienti(id) on delete cascade;
-    update public.documenti set cliente_id = c;
+    -- dati gia' presenti: tutto al "Cliente principale". Su un'installazione nuova non si crea nessun cliente.
+    if exists (select 1 from public.documenti) or exists (select 1 from public.utenti_autorizzati) then
+      insert into public.clienti (nome) values ('Cliente principale') returning id into c;
+      update public.documenti set cliente_id = c;
+      insert into public.membri (cliente_id, email, ruolo, nome)
+        select c, lower(trim(email)), 'responsabile', nome from public.utenti_autorizzati
+        on conflict do nothing;
+    end if;
     alter table public.documenti alter column cliente_id set not null;
     alter table public.documenti drop constraint if exists documenti_pkey;
     alter table public.documenti add primary key (cliente_id, collezione, id);
-    insert into public.membri (cliente_id, email, ruolo, nome)
-      select c, lower(trim(email)), 'responsabile', nome from public.utenti_autorizzati
-      on conflict do nothing;
   end if;
 end $$;
 
