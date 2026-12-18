@@ -2,12 +2,18 @@
 # Parte da solo quando cambia la versione (npm run versione -- 1.2.0), oppure a mano da Actions > Desktop > Run workflow.
 # Le app installate trovano la nuova versione all'avvio (latest.json) e si aggiornano da sole.
 # Serve il segreto TAURI_SIGNING_PRIVATE_KEY (Settings > Secrets and variables > Actions).
+# La versione nasce in bozza e viene pubblicata solo quando Mac e Windows sono pronti:
+# cosi' latest.json non e' mai visibile con una sola piattaforma (il Mac non troverebbe l'aggiornamento).
 name: Desktop
 on:
   push:
     branches: [main]
     paths: ["src-tauri/tauri.conf.json"]
   workflow_dispatch:
+
+concurrency:
+  group: desktop
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -43,7 +49,23 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Rilevazioni Scaffale __VERSION__"
           releaseBody: "Installer per Mac (.dmg) e Windows (.exe). Le app già installate si aggiornano da sole all'avvio."
-          releaseDraft: false
+          releaseDraft: true
           includeUpdaterJson: true
           prerelease: false
           args: ${{ matrix.args }}
+
+  pubblica:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pubblica la versione (Mac e Windows pronti)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          gh release view "v$V" --json assets --jq '.assets[].name' | tee assets.txt
+          grep -q 'universal.app.tar.gz.sig' assets.txt && grep -q 'setup.exe.sig' assets.txt && grep -q 'latest.json' assets.txt
+          gh release edit "v$V" --draft=false --latest
