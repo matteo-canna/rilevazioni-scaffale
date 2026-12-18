@@ -58,7 +58,7 @@ jobs:
           SERVER_URL=http://localhost:8000 \
           SERVER_CHIAVE=$(grep '^SUPABASE_PUBLISHABLE_KEY=' "$CARTELLA/supabase/.env" | cut -d= -f2-) \
           SERVER_EMAIL=cliente@prova.invalid SERVER_PASSWORD=Password-di-prova-1 \
-          npx playwright test server-vero --project=desktop
+          npx playwright test server-vero --project=desktop --project=iphone --workers=1
 
       - name: Backup e ripristino
         run: |
