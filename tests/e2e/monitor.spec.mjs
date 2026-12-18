@@ -20,6 +20,24 @@ test("eccezioni, promesse rifiutate e console.error vengono registrati una volta
   expect(eccezione.dettagli.stack).toBeTruthy();
 });
 
+test("gli errori delle estensioni del browser non vengono registrati", async ({ page }, info) => {
+  info.annotations.push({ type: "errori-attesi" });
+  await apri(page);
+  await page.evaluate(() => {
+    const e = new TypeError("Cannot read properties of undefined (reading 'M_ID')");
+    e.stack = "TypeError: Cannot read properties of undefined (reading 'M_ID')\n" +
+      "    at b (chrome-extension://abcdefghijklmnop/executors/200.js:1:761)\n    at T (chrome-extension://abcdefghijklmnop/executors/200.js:1:1442)";
+    Promise.reject(e);
+    const f = new Error("Errore in Firefox"); f.stack = "b@moz-extension://1234/contenuto.js:3:9\n";
+    Promise.reject(f);
+    Monitor.registra("errore", "Errore da file di estensione", { file: "safari-web-extension://x/script.js" });
+    Monitor.registra("prova", "errore vero dell'app");
+  });
+  await expect.poll(async () => (await registro(page)).errori.length).toBe(1);
+  await page.waitForTimeout(200);
+  expect((await registro(page)).errori.map(x => x.messaggio)).toEqual(["errore vero dell'app"]);
+});
+
 test("senza collegamento al server gli errori restano sul dispositivo e partono dopo", async ({ page }, info) => {
   info.annotations.push({ type: "errori-attesi" });
   await apri(page);
