@@ -1,6 +1,6 @@
 [package]
 name = "rilevazioni-scaffale"
-version = "1.8.0"
+version = "1.10.0"
 description = "Rilevazioni Scaffale"
 edition = "2021"
 
