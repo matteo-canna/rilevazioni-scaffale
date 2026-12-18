@@ -61,6 +61,8 @@ Se la persona ha già un account (per esempio lavora per due clienti) non viene 
 
 Senza la funzione l'utente viene comunque aggiunto all'elenco: l'account si crea a mano da **Authentication > Users > Add user**.
 
+In alternativa al SQL Editor e all'editor delle funzioni: **Actions > Pubblica su Supabase > Run workflow** con *migrazioni* `20261218000000_clienti_ruoli.sql` e *funzioni* `crea-accesso`. Resta da fare a mano solo l'inserimento della tua email in `amministratori`. Lo script si può eseguire prima o dopo quello del registro modifiche (sezione 9): in tutti e due i casi il registro resta separato per cliente.
+
 Per chi mette mano al codice: schema e regole in `supabase/migrations/20261218000000_clienti_ruoli.sql`, test dei permessi in `supabase/tests/clienti_ruoli_test.sql`, funzione in `supabase/functions/crea-accesso/`, interfaccia in `web/js/utenti.js`; `web/js/backend.js` filtra ogni lettura e scrittura per il cliente in uso.
 
 ## 3. Claude API per l'analisi delle foto
