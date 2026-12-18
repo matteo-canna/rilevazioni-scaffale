@@ -9,7 +9,10 @@
 (function () {
   "use strict";
   const MAX_SESSIONE = 30, MAX_CODA = 50, CHIAVE = "ril-errori";
-  const IGNORA = [/^Script error\.?$/i, /ResizeObserver loop/i, /chrome-extension:|moz-extension:|safari-extension:/i, /AbortError/i];
+  const ESTENSIONE = /(chrome|moz|safari|safari-web|ms-browser)-extension:\/\//i;
+  const IGNORA = [/^Script error\.?$/i, /ResizeObserver loop/i, ESTENSIONE, /AbortError/i];
+  // errori nati in un'estensione del browser (traduttori, password manager...): non sono dell'app
+  const daEstensione = d => [d?.file, String(d?.stack || "").split("\n").find(r => /:\d+:\d+\)?\s*$/.test(r))].some(x => ESTENSIONE.test(x || ""));
   let coda = [];
   try { coda = JSON.parse(localStorage.getItem(CHIAVE)) || []; } catch {}
   const visti = new Set();
@@ -22,7 +25,7 @@
 
   function registra(tipo, messaggio, dettagli) {
     const m = pulisci(messaggio || "Errore senza messaggio");
-    if (IGNORA.some(r => r.test(m)) || inInvio) return;
+    if (IGNORA.some(r => r.test(m)) || daEstensione(dettagli) || inInvio) return;
     const chiave = tipo + "|" + m;
     if (visti.has(chiave) || contati >= MAX_SESSIONE) return;
     visti.add(chiave); contati++;
